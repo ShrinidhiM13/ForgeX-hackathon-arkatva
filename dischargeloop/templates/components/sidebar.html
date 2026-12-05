@@ -103,12 +103,12 @@
   <div class="sb-footer border-t border-slate-200/80 p-2.5 space-y-2 shrink-0 bg-slate-50/60">
     {% if now_ist_str %}
     <div
-      class="sb-ist-row flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80 text-slate-600"
+      class="sb-ist-row flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80 text-slate-600"
       title="All dates &amp; schedules in Indian Standard Time (UTC+05:30)"
-      data-sb-tooltip="IST · {{ now_ist_str }}"
+      data-sb-tooltip="{{ now_ist_str }}"
     >
       <span class="text-slate-400 shrink-0">{{ nav_icon('clock', 'h-4 w-4') }}</span>
-      <span class="sb-label text-[11px] font-mono text-slate-700 truncate">IST · {{ now_ist_str }}</span>
+      <span class="sb-label text-[11px] font-mono text-slate-700 truncate">{{ now_ist_str }}</span>
     </div>
     {% endif %}
 

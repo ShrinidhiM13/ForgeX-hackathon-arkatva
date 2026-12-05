@@ -5,6 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}DischargeLoop{% endblock %} · Post-Discharge Care</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d9488'/%3E%3Ctext x='16' y='21' text-anchor='middle' fill='white' font-family='system-ui,sans-serif' font-size='14' font-weight='700'%3EDL%3C/text%3E%3C/svg%3E" />
   <script>
     (function () {
       try {
@@ -107,8 +108,8 @@
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
-  {% if current_user %}
-  <div class="min-h-screen flex flex-col md:flex-row">
+  <div class="min-h-screen flex {% if current_user %}flex-col md:flex-row{% else %}flex-col{% endif %}">
+    {% if current_user %}
     <!-- Mobile top navigation bar -->
     <header class="md:hidden sticky top-0 z-30 h-14 bg-white/95 backdrop-blur border-b border-slate-200 px-4 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
@@ -134,6 +135,21 @@
     </header>
 
     {% include "components/sidebar.html" %}
+    {% else %}
+    <header class="bg-white border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <a href="{{ url_for('auth.index') }}" class="flex items-center gap-2.5 font-bold text-slate-900 text-lg tracking-tight">
+          <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white text-sm font-bold">DL</span>
+          <span>DischargeLoop</span>
+        </a>
+        {% if now_ist_str %}
+        <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-mono" title="All dates &amp; schedules in Indian Standard Time (UTC+05:30)">
+          {{ now_ist_str }}
+        </span>
+        {% endif %}
+      </div>
+    </header>
+    {% endif %}
 
     <div class="flex-1 min-w-0 flex flex-col">
       <main id="main-content" class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -153,39 +169,6 @@
       </main>
     </div>
   </div>
-  {% else %}
-  <div class="min-h-screen flex flex-col">
-    <header class="bg-white border-b border-slate-200">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        <a href="{{ url_for('auth.index') }}" class="flex items-center gap-2.5 font-bold text-slate-900 text-lg tracking-tight">
-          <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white text-sm font-bold">DL</span>
-          <span>DischargeLoop</span>
-        </a>
-        {% if now_ist_str %}
-        <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-mono" title="All dates &amp; schedules in Indian Standard Time (UTC+05:30)">
-          IST · {{ now_ist_str }}
-        </span>
-        {% endif %}
-      </div>
-    </header>
-
-    <main id="main-content" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-      {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-        <div class="space-y-2 mb-5">
-          {% for category, msg in messages %}
-            <div class="px-4 py-3 rounded-lg border text-sm font-medium {% if category == 'error' %}bg-rose-50 border-rose-200 text-rose-800{% elif category == 'success' %}bg-emerald-50 border-emerald-200 text-emerald-800{% else %}bg-sky-50 border-sky-200 text-sky-800{% endif %}">
-              {{ msg }}
-            </div>
-          {% endfor %}
-        </div>
-        {% endif %}
-      {% endwith %}
-
-      {% block content %}{% endblock %}
-    </main>
-  </div>
-  {% endif %}
 
   <div id="dl-wait-banner" class="hidden fixed bottom-5 right-5 z-50 max-w-md rounded-xl border border-teal-300 bg-slate-900 text-white px-4 py-3 shadow-lg flex items-center gap-3 text-sm" role="status" aria-live="polite">
     <svg class="animate-spin h-4 w-4 text-teal-400 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
