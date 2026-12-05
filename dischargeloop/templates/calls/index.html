@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Voice Calls &amp; Transcripts{% endblock %}
+{% block content %}
+<div class="bg-white border border-slate-200 rounded-xl p-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900">HeyKoala Automated Voice Call Logs &amp; Transcripts (IST)</h1>
+      <p class="text-xs text-slate-500 mt-0.5">Complete audit history of all outbound calls, lifecycle attempts, audio recordings, and Agent vs User conversation logs.</p>
+    </div>
+    <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">{{ calls|length }} Records</span>
+  </div>
+
+  {% if calls %}
+  <div class="space-y-4">
+    {% for c in calls %}
+    <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/40">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-mono text-xs text-slate-500">#{{ c.id }}</span>
+            <a href="{{ url_for('patients.patient_detail', patient_id=c.patient_id) }}" class="text-base font-bold text-teal-700 hover:underline">{{ c.patient.full_name }}</a>
+            <span class="text-xs text-slate-600">· {{ c.recipient_type|title }} ({{ c.to_number }})</span>
+            <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-white border border-slate-300">{{ c.call_purpose.replace('_', ' ')|title }}</span>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if c.status == 'completed' %}bg-emerald-100 text-emerald-800{% elif c.status in ('failed', 'exhausted') %}bg-rose-100 text-rose-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+              {{ c.status }} · {{ c.outcome or 'pending' }}
+            </span>
+          </div>
+          <div class="text-xs text-slate-500 mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+            <span>Scheduled: <strong>{{ c.scheduled_for|ist }}</strong></span>
+            {% if c.completed_at %}<span>Completed: <strong>{{ c.completed_at|ist }}</strong></span>{% endif %}
+            {% if c.duration_seconds is not none %}<span>Duration: <strong>{{ c.duration_seconds }}s</strong></span>{% endif %}
+            <span>Attempts: {{ c.attempt_count }}/{{ c.max_retries }}</span>
+            {% if c.room_name %}<span class="font-mono">Room: {{ c.room_name }}</span>{% endif %}
+            {% if c.sip_call_id %}<span class="font-mono">SIP: {{ c.sip_call_id }}</span>{% endif %}
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          {% if c.status in ('scheduled', 'retry_scheduled', 'queued') %}
+          <form method="post" action="{{ url_for('patients.dispatch_call_now', call_id=c.id) }}" data-wait-msg="Dispatching Call #{{ c.id }} to {{ c.to_number }}, please wait...">
+            <button class="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700">Dispatch Now</button>
+          </form>
+          {% endif %}
+          {% if c.room_name or c.status != 'scheduled' %}
+          <form method="post" action="{{ url_for('patients.sync_call_now', call_id=c.id) }}" data-wait-msg="Syncing recording &amp; User/Agent transcript from HeyKoala for Call #{{ c.id }}, please wait...">
+            <button class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">Sync Transcript &amp; Audio</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if c.outcome_summary %}
+      <p class="text-xs text-slate-700 mt-2.5"><strong>Outcome Summary:</strong> {{ c.outcome_summary }}</p>
+      {% endif %}
+
+      {% if c.recording_url %}
+      <div class="mt-3">
+        <div class="text-[11px] font-semibold text-slate-600 mb-1">Call Recording Audio</div>
+        <audio controls preload="none" src="{{ c.recording_url }}" class="w-full h-9"></audio>
+      </div>
+      {% endif %}
+
+      {% if c.transcript %}
+      <div class="mt-3">
+        <div class="text-[11px] font-semibold text-slate-600 mb-1">Conversation Transcript (Agent vs User / Patient)</div>
+        <pre class="text-xs font-mono bg-white border border-slate-200 rounded-lg p-3 whitespace-pre-wrap text-slate-800 max-h-64 overflow-y-auto">{{ c.transcript }}</pre>
+      </div>
+      {% else %}
+      <div class="mt-3 text-xs text-slate-400 italic">Transcript not yet generated. Click "Sync Transcript &amp; Audio" after the call ends if webhook delivery was delayed.</div>
+      {% endif %}
+
+      {% if c.attempts %}
+      <details class="mt-3 text-xs">
+        <summary class="cursor-pointer font-semibold text-teal-700 hover:underline">All Attempt Records &amp; Webhook Events ({{ c.attempts|length }})</summary>
+        <div class="mt-2 space-y-2">
+          {% for a in c.attempts %}
+          <div class="bg-white border border-slate-200 rounded-lg p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 font-medium text-slate-800">
+              <span>Attempt #{{ a.attempt_number }} · Status: {{ a.status }}{% if a.outcome %} · Outcome: {{ a.outcome }}{% endif %}</span>
+              <span class="text-slate-500">
+                Started: {{ a.started_at|ist_short }}
+                {% if a.ended_at %} · Ended: {{ a.ended_at|ist_short }}{% endif %}
+                {% if a.duration_seconds is not none %} · {{ a.duration_seconds }}s{% endif %}
+              </span>
+            </div>
+            {% if a.error_message %}<div class="text-rose-700 mt-1">Error: {{ a.error_message }}</div>{% endif %}
+            {% if a.events %}
+            <div class="mt-1.5 text-[11px] text-slate-600 font-mono space-y-0.5">
+              {% for ev in a.events %}
+              <div>[{{ ev.received_at_ist or (ev.timestamp|ist_short) }}] {{ ev.event or ev.event_type or 'event' }} {% if ev.status %}({{ ev.status }}){% endif %} {% if ev.duration_seconds %}· {{ ev.duration_seconds }}s{% endif %}</div>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-sm text-slate-500">No voice calls recorded yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

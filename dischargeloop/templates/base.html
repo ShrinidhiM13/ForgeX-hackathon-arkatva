@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}DischargeLoop{% endblock %} · Post-Discharge Care</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-6">
+        <a href="{{ url_for('auth.index') }}" class="flex items-center gap-2 font-bold text-slate-900 text-lg tracking-tight">
+          <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white text-sm font-bold">DL</span>
+          <span>DischargeLoop</span>
+        </a>
+        {% if current_user %}
+        <nav class="hidden md:flex items-center gap-1 text-sm font-medium text-slate-600">
+          {% if current_user.role == 'admin' %}
+          <a href="{{ url_for('admin.dashboard') }}" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900">Admin</a>
+          {% endif %}
+          {% if current_user.role in ('doctor', 'admin') %}
+          <a href="{{ url_for('doctor.dashboard') }}" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900">Doctor</a>
+          <a href="{{ url_for('doctor.new_discharge') }}" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900">Discharge Summary</a>
+          {% endif %}
+          {% if current_user.role in ('nurse', 'admin') %}
+          <a href="{{ url_for('nurse.dashboard') }}" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900">Nurse</a>
+          {% endif %}
+          <a href="{{ url_for('patients.list_patients') }}" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900">Patients</a>
+          <a href="{{ url_for('patients.appointments_index') }}" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900">Appointments</a>
+          <a href="{{ url_for('patients.calls_index') }}" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900">Voice Calls</a>
+          <a href="{{ url_for('nurse.escalations_index') }}" class="px-3 py-1.5 rounded-md hover:bg-slate-100 hover:text-slate-900">Escalations</a>
+        </nav>
+        {% endif %}
+      </div>
+      {% if current_user %}
+      <div class="flex items-center gap-3 text-sm">
+        {% if now_ist_str %}
+        <span class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-mono" title="All dates &amp; schedules in Indian Standard Time (UTC+05:30)">
+          IST · {{ now_ist_str }}
+        </span>
+        {% endif %}
+        <span class="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-medium">
+          <span class="uppercase text-xs font-bold">{{ current_user.role }}</span>
+          <span>· {{ current_user.full_name }}</span>
+        </span>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <button type="submit" class="px-3 py-1.5 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100 font-medium">Sign out</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+      <div class="space-y-2 mb-5">
+        {% for category, msg in messages %}
+          <div class="px-4 py-3 rounded-lg border text-sm font-medium {% if category == 'error' %}bg-rose-50 border-rose-200 text-rose-800{% elif category == 'success' %}bg-emerald-50 border-emerald-200 text-emerald-800{% else %}bg-sky-50 border-sky-200 text-sky-800{% endif %}">
+            {{ msg }}
+          </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+  <div id="dl-wait-banner" class="hidden fixed bottom-5 right-5 z-50 max-w-md rounded-xl border border-teal-300 bg-slate-900 text-white px-4 py-3 shadow-lg flex items-center gap-3 text-sm" role="status" aria-live="polite">
+    <svg class="animate-spin h-4 w-4 text-teal-400 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+    </svg>
+    <span id="dl-wait-text">Processing request, checking database rules — please wait...</span>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const banner = document.getElementById('dl-wait-banner');
+      const bannerText = document.getElementById('dl-wait-text');
+      document.querySelectorAll('form[method="post" i]').forEach((form) => {
+        let clickedBtn = null;
+        form.querySelectorAll('button, input[type="submit"]').forEach((btn) => {
+          btn.addEventListener('click', () => { clickedBtn = btn; });
+        });
+        form.addEventListener('submit', () => {
+          const msg = (clickedBtn && clickedBtn.dataset.waitMsg) || form.dataset.waitMsg || 'Working on your request — verifying rules and updating records, please wait...';
+          if (banner && bannerText) {
+            bannerText.textContent = msg;
+            banner.classList.remove('hidden');
+          }
+          form.querySelectorAll('button[type="submit"], button:not([type])').forEach((btn) => {
+            btn.disabled = true;
+            btn.classList.add('opacity-60', 'cursor-wait');
+            if (btn === clickedBtn || form.querySelectorAll('button').length === 1) {
+              btn.textContent = btn.dataset.waitLabel || 'Please wait...';
+            }
+          });
+        });
+      });
+    });
+  </script>
+</body>
+</html>

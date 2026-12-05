@@ -16,25 +16,26 @@
 | Backend               | Python Flask                                                            |
 | Database              | MySQL                                                                   |
 | AI / LLM              | AWS Bedrock – Claude                                                    |
-| PDF text extraction   | PyMuPDF                                                                 |
-| Scanned PDF OCR       | Tesseract OCR                                                           |
-| Voice calling         | HeyKoala – browser-based voice integration (subject to SDK/API support) |
+| PDF text extraction   | PyMuPDF                                                                 |                                                       |
+| Voice calling         | HeyKoala phone call – https://worker.heykoala.ai/docs#/
 | Background scheduling | APScheduler                                                             |
-| File storage          | Hostinger storage                                                       |
+                                                  |
 | API communication     | REST APIs                                                               |
-| Deployment            | Hostinger (frontend/backend deployment as supported)   
+| Deployment            |vercel (frontend/backend deployment as supported)   
 for orchestration use langraph and langchain and mcp where it required
 use redis and jobqueues efficiently where it required without any bugs                 |
+PII Redact" tool (Personally Identifiable Information)
 
+u can use best practices for token optimization and model selection from  Claude models Opus 5.5, Sonnet 5.5 and Haiku 5.5 accroding to required
 ## **3. Other services**
 
-- **AWS Bedrock:** Extract discharge instructions, generate care plans and create AI conversation scripts.
+- **AWS Bedrock:** reasoning
 - **HeyKoala:** AI voice conversations, call execution and conversation handling.
-- **Hostinger:** Store discharge summaries, uploaded PDFs and supporting documents.
-- **MySQL:** Store patients, appointments, care plans, call records and follow-up history.
-- **APScheduler:** Schedule automated calls, reminders, retries and follow-up tasks.
-- **PyMuPDF + Tesseract:** Read normal and scanned discharge summary PDFs.
 
+- **APScheduler:** 
+- **PyMuPDF 
+
+Act as a Senior Database Architect. Design an efficient, scalable, and maintainable MySQL  schema according to this plan 
 ## **4. Features**
 
 ### **A. Patient Management**
@@ -168,4 +169,3 @@ Displays patient activities in chronological order:
 8. Failed calls are retried automatically; repeated failures are escalated.
 9. Nurses review escalation summaries and the patient care timeline.
 
-**Important integration note:** This specification assumes HeyKoala can support the required outbound calling and browser-based integration. The previously shared `/call` endpoint requires `from_number` and `sip_trunk_id`; browser-only calling must be verified separately. No Twilio integration is included.

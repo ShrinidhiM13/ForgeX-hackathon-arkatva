@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Hospital Admin{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Hospital Admin Control Center</h1>
+    <p class="text-sm text-slate-600">Manage doctors, nurses, patients, slots, retry limits, and system operations.</p>
+  </div>
+  <form method="post" action="{{ url_for('admin.trigger_scheduler_tick') }}" data-wait-msg="Checking due call rules and dispatching queued calls, please wait...">
+    <button type="submit" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold">
+      Run Call Queue Tick Now
+    </button>
+  </form>
+</div>
+
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+  {% for label, value in [
+    ('Total Patients', metrics.patients),
+    ('Active Doctors', metrics.doctors),
+    ('Active Nurses', metrics.nurses),
+    ('Care Plans', metrics.care_plans),
+    ('Appointments', metrics.appointments),
+    ('Voice Calls', metrics.voice_calls),
+    ('Open Escalations', metrics.open_escalations),
+    ('Pending TPA Docs', metrics.pending_tpa)
+  ] %}
+  <div class="bg-white border border-slate-200 rounded-xl p-4">
+    <div class="text-xs font-medium text-slate-500 uppercase">{{ label }}</div>
+    <div class="text-2xl font-bold text-slate-900 mt-1">{{ value }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+  <div class="bg-white border border-slate-200 rounded-xl p-5">
+    <h2 class="text-base font-bold text-slate-900 mb-3">Add Staff User</h2>
+    <form method="post" action="{{ url_for('admin.create_user') }}" class="space-y-3 text-sm">
+      <input name="full_name" required placeholder="Full Name" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      <input name="email" type="email" required placeholder="Email" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      <select name="role" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+        <option value="doctor">Doctor</option>
+        <option value="nurse">Nurse</option>
+        <option value="admin">Hospital Admin</option>
+      </select>
+      <input name="department" placeholder="Department (e.g. Cardiology)" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      <input name="phone" placeholder="Phone (+91...)" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      <input name="password" type="password" required placeholder="Password (min 6 chars)" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      <button type="submit" class="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold">Create User</button>
+    </form>
+  </div>
+
+  <div class="bg-white border border-slate-200 rounded-xl p-5">
+    <h2 class="text-base font-bold text-slate-900 mb-3">Create Appointment Slot</h2>
+    <form method="post" action="{{ url_for('admin.create_slot') }}" class="space-y-3 text-sm">
+      <select name="slot_type" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+        <option value="doctor">Doctor Consultation</option>
+        <option value="lab_test">Lab Test</option>
+        <option value="dressing">Wound Dressing</option>
+        <option value="home_sample_collection">Home Sample Collection</option>
+      </select>
+      <input name="provider_name" required placeholder="Provider / Lab Name" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      <input name="location" required placeholder="Clinic Room / Home Service" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Slot Start Time (IST)</label>
+        <input name="slot_start" type="datetime-local" required class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <input name="duration_minutes" type="number" value="30" min="15" placeholder="Duration (m)" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+        <input name="capacity" type="number" value="1" min="1" placeholder="Capacity" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <button type="submit" class="w-full py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold">Publish Slot</button>
+    </form>
+  </div>
+
+  <div class="bg-white border border-slate-200 rounded-xl p-5">
+    <h2 class="text-base font-bold text-slate-900 mb-3">Voice Call Retry Policy</h2>
+    <form method="post" action="{{ url_for('admin.update_retry_settings') }}" class="space-y-3 text-sm">
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Max Retry Attempts</label>
+        <input name="max_call_retries" type="number" min="1" max="10" value="{{ max_retries }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Retry Interval (Minutes)</label>
+        <input name="retry_interval_minutes" type="number" min="1" max="1440" value="{{ retry_interval }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <button type="submit" class="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold">Save Policy</button>
+    </form>
+    <p class="mt-3 text-xs text-slate-500">Repeated unanswered calls automatically escalate to the assigned nurse once max retries are exhausted.</p>
+  </div>
+</div>
+
+<div class="bg-white border border-slate-200 rounded-xl p-5 mb-6">
+  <h2 class="text-base font-bold text-slate-900 mb-3">Hospital Staff</h2>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm text-left">
+      <thead class="text-xs uppercase text-slate-500 border-b">
+        <tr>
+          <th class="py-2 pr-4">Name</th>
+          <th class="py-2 pr-4">Email</th>
+          <th class="py-2 pr-4">Role</th>
+          <th class="py-2 pr-4">Department</th>
+          <th class="py-2 pr-4">Status</th>
+          <th class="py-2">Action</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for s in staff %}
+        <tr>
+          <td class="py-2.5 pr-4 font-medium">{{ s.full_name }}</td>
+          <td class="py-2.5 pr-4 text-slate-600">{{ s.email }}</td>
+          <td class="py-2.5 pr-4 uppercase text-xs font-semibold">{{ s.role }}</td>
+          <td class="py-2.5 pr-4 text-slate-600">{{ s.department or '—' }}</td>
+          <td class="py-2.5 pr-4">
+            <span class="px-2 py-0.5 rounded-full text-xs {% if s.is_active %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-slate-500{% endif %}">
+              {{ 'Active' if s.is_active else 'Disabled' }}
+            </span>
+          </td>
+          <td class="py-2.5">
+            {% if s.id != user.id %}
+            <form method="post" action="{{ url_for('admin.toggle_user', user_id=s.id) }}">
+              <button class="text-xs font-medium text-teal-700 hover:underline">{{ 'Disable' if s.is_active else 'Enable' }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

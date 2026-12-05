@@ -1,0 +1,153 @@
+"""Doctor routes: dashboard, discharge form/PDF ingestion, care-plan review & approval."""
+
+from __future__ import annotations
+
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from sqlalchemy import select
+from sqlalchemy.orm import joinedload, selectinload
+
+from dischargeloop.models import CarePlan, DischargeSummary, Patient
+from dischargeloop.security import can_access_patient, roles_required
+from dischargeloop.services.cache_service import invalidate_patient_cache
+from dischargeloop.services.discharge_service import approve_care_plan, create_discharge_and_generate_plan
+from dischargeloop.services.view_queries import load_doctor_dashboard_data
+
+doctor_bp = Blueprint("doctor", __name__, url_prefix="/doctor")
+
+
+@doctor_bp.route("/dashboard")
+@roles_required("doctor", "admin")
+def dashboard():
+    db = current_app.extensions["db"].get_session()
+    user = g.current_user
+    data = load_doctor_dashboard_data(db, user.id, user.role)
+
+    return render_template(
+        "dashboard/doctor.html",
+        user=user,
+        patients=data["patients"],
+        draft_plans=data["draft_plans"],
+        appointments=data["appointments"],
+    )
+
+
+@doctor_bp.route("/discharge/new", methods=["GET", "POST"])
+@roles_required("doctor", "admin")
+def new_discharge():
+    db = current_app.extensions["db"].get_session()
+    user = g.current_user
+    patient_stmt = select(Patient).order_by(Patient.full_name.asc())
+    if user.role == "doctor":
+        patient_stmt = patient_stmt.where(
+            (Patient.assigned_doctor_id == user.id) | (Patient.assigned_doctor_id.is_(None))
+        )
+    patients = list(db.scalars(patient_stmt).all())
+    selected_patient_id = request.args.get("patient_id", type=int)
+
+    if request.method == "POST":
+        patient_id = int(request.form.get("patient_id") or 0)
+        patient = db.get(Patient, patient_id)
+        if not patient or not can_access_patient(user, patient):
+            abort(403)
+
+        source_type = (request.form.get("source_type") or "form").strip()
+        raw_text = (request.form.get("raw_text") or "").strip()
+        notes = (request.form.get("notes") or "").strip()
+        allow_opus = bool(request.form.get("allow_opus"))
+        uploaded_file = request.files.get("pdf_file")
+        pdf_bytes = uploaded_file.read() if uploaded_file and uploaded_file.filename else None
+        if pdf_bytes:
+            source_type = "pdf"
+
+        try:
+            _, plan = create_discharge_and_generate_plan(
+                db,
+                patient_id=patient_id,
+                author_id=user.id,
+                settings=current_app.extensions["settings"],
+                pii_redactor=current_app.extensions["pii_redactor"],
+                llm_router=current_app.extensions["llm_router"],
+                source_type=source_type,
+                raw_text=raw_text,
+                pdf_bytes=pdf_bytes,
+                original_filename=uploaded_file.filename if uploaded_file else None,
+                notes=notes,
+                allow_opus=allow_opus,
+            )
+            db.commit()
+            invalidate_patient_cache(
+                patient.id,
+                doctor_id=patient.assigned_doctor_id,
+                nurse_id=patient.assigned_nurse_id,
+            )
+            flash("Discharge summary processed (PII-redacted) and draft care plan generated.", "success")
+            return redirect(url_for("doctor.review_care_plan", care_plan_id=plan.id))
+        except Exception as exc:
+            db.rollback()
+            flash(f"Failed to process discharge summary: {exc}", "error")
+
+    return render_template(
+        "discharge/form.html",
+        user=user,
+        patients=patients,
+        selected_patient_id=selected_patient_id,
+        care_plan=None,
+        summary=None,
+    )
+
+
+@doctor_bp.route("/care-plans/<int:care_plan_id>", methods=["GET"])
+@roles_required("doctor", "nurse", "admin")
+def review_care_plan(care_plan_id: int):
+    db = current_app.extensions["db"].get_session()
+    plan = db.scalars(
+        select(CarePlan)
+        .options(joinedload(CarePlan.patient), selectinload(CarePlan.tasks))
+        .where(CarePlan.id == care_plan_id)
+    ).first()
+    if not plan:
+        abort(404)
+    if not can_access_patient(g.current_user, plan.patient):
+        abort(403)
+    summary = db.get(DischargeSummary, plan.discharge_summary_id)
+    return render_template(
+        "discharge/form.html",
+        user=g.current_user,
+        patients=[plan.patient],
+        selected_patient_id=plan.patient_id,
+        care_plan=plan,
+        summary=summary,
+    )
+
+
+@doctor_bp.route("/care-plans/<int:care_plan_id>/approve", methods=["POST"])
+@roles_required("doctor", "nurse", "admin")
+def approve_plan_view(care_plan_id: int):
+    db = current_app.extensions["db"].get_session()
+    plan = db.get(CarePlan, care_plan_id)
+    if not plan:
+        abort(404)
+    if not can_access_patient(g.current_user, plan.patient):
+        abort(403)
+
+    task_ids = [int(tid) for tid in request.form.getlist("approved_task_ids") if tid.isdigit()]
+    approved_ids = task_ids if task_ids else None
+    _, scheduled_calls = approve_care_plan(
+        db,
+        care_plan_id=care_plan_id,
+        approver_id=g.current_user.id,
+        settings=current_app.extensions["settings"],
+        redis_store=current_app.extensions["redis_store"],
+        approved_task_ids=approved_ids,
+    )
+    db.commit()
+    invalidate_patient_cache(
+        plan.patient_id,
+        doctor_id=plan.patient.assigned_doctor_id if plan.patient else None,
+        nurse_id=plan.patient.assigned_nurse_id if plan.patient else None,
+    )
+    flash(
+        f"Care plan approved. Auto-scheduled {len(scheduled_calls)} outbound English reminder calls.",
+        "success",
+    )
+    return redirect(url_for("patients.patient_detail", patient_id=plan.patient_id))

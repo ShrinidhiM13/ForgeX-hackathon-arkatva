@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Sign In{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto mt-10 bg-white border border-slate-200 rounded-xl shadow-sm p-8">
+  <div class="mb-6">
+    <h1 class="text-2xl font-bold text-slate-900">Sign in to DischargeLoop</h1>
+    <p class="text-sm text-slate-600 mt-1">Post-discharge care coordination &amp; automated voice follow-up.</p>
+  </div>
+  <form method="post" class="space-y-4">
+    <div>
+      <label class="block text-sm font-medium text-slate-700 mb-1">Work Email</label>
+      <input type="email" name="email" required placeholder="doctor@dischargeloop.local" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+      <input type="password" name="password" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+    </div>
+    <button type="submit" class="w-full py-2.5 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm transition">
+      Sign In
+    </button>
+  </form>
+
+  <div class="mt-6 pt-5 border-t border-slate-100">
+    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-3">Quick Demo Login</p>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <form method="post" action="{{ url_for('auth.login') }}">
+        <input type="hidden" name="email" value="admin@dischargeloop.local" />
+        <input type="hidden" name="password" value="Admin@123" />
+        <button type="submit" class="w-full py-2 px-3 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition">
+          Hospital Admin
+        </button>
+      </form>
+      <form method="post" action="{{ url_for('auth.login') }}">
+        <input type="hidden" name="email" value="doctor@dischargeloop.local" />
+        <input type="hidden" name="password" value="Doctor@123" />
+        <button type="submit" class="w-full py-2 px-3 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-semibold transition">
+          Doctor
+        </button>
+      </form>
+      <form method="post" action="{{ url_for('auth.login') }}">
+        <input type="hidden" name="email" value="nurse@dischargeloop.local" />
+        <input type="hidden" name="password" value="Nurse@123" />
+        <button type="submit" class="w-full py-2 px-3 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-semibold transition">
+          Nurse
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,114 @@
+"""Flask application factory wiring DB, Redis, AI, HeyKoala, MCP, and APScheduler."""
+
+from __future__ import annotations
+
+import atexit
+import gzip
+from typing import Any
+
+from flask import Flask, g, render_template, request
+
+from dischargeloop.config import Settings, load_settings
+from dischargeloop.db import DatabaseManager
+from dischargeloop.routes import register_blueprints
+from dischargeloop.security import load_current_user
+from dischargeloop.timezone import format_ist, format_ist_date, format_ist_short, now_ist
+from dischargeloop.services.heykoala_service import HeyKoalaClient
+from dischargeloop.services.llm_router import LLMRouter
+from dischargeloop.services.mcp_tools import build_mcp_server
+from dischargeloop.services.pii_redactor import PIIRedactor
+from dischargeloop.services.redis_store import RedisStore
+from dischargeloop.services.scheduler_service import start_background_scheduler
+
+
+def create_app(
+    settings_override: Settings | None = None,
+    *,
+    redis_store_override: RedisStore | None = None,
+    llm_mock_handler: Any = None,
+    heykoala_client_override: HeyKoalaClient | None = None,
+) -> Flask:
+    """Create and configure the DischargeLoop Flask application."""
+    settings = settings_override or load_settings()
+
+    app = Flask(
+        __name__,
+        template_folder="templates",
+        static_folder="static",
+    )
+    app.secret_key = settings.secret_key
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB PDF/TPA upload cap
+
+    db_manager = DatabaseManager(settings.database_url)
+    redis_store = redis_store_override or RedisStore(
+        redis_uri=settings.redis_uri,
+        allowed_prefixes=settings.redis_allowed_prefixes,
+    )
+    pii_redactor = PIIRedactor(redis_store=redis_store)
+    llm_router = LLMRouter(
+        settings=settings,
+        redis_store=redis_store,
+        mock_handler=llm_mock_handler,
+    )
+    heykoala_client = heykoala_client_override or HeyKoalaClient(settings=settings)
+
+    app.extensions["settings"] = settings
+    app.extensions["db"] = db_manager
+    app.extensions["redis_store"] = redis_store
+    app.extensions["pii_redactor"] = pii_redactor
+    app.extensions["llm_router"] = llm_router
+    app.extensions["heykoala_client"] = heykoala_client
+
+    app.extensions["mcp_server"] = build_mcp_server(lambda: db_manager)
+    register_blueprints(app)
+
+    app.jinja_env.filters["ist"] = format_ist
+    app.jinja_env.filters["ist_short"] = format_ist_short
+    app.jinja_env.filters["ist_date"] = format_ist_date
+
+    @app.before_request
+    def _load_user():
+        if request.path.startswith("/webhooks/") or request.path == "/api/health":
+            g.current_user = None
+            return
+        load_current_user()
+
+    @app.after_request
+    def _compress_response(response):
+        if (
+            response.status_code == 200
+            and not response.direct_passthrough
+            and "gzip" in request.headers.get("Accept-Encoding", "").lower()
+            and "Content-Encoding" not in response.headers
+            and response.mimetype in {"text/html", "application/json"}
+        ):
+            raw = response.get_data()
+            if len(raw) > 512:
+                response.set_data(gzip.compress(raw, compresslevel=5))
+                response.headers["Content-Encoding"] = "gzip"
+                response.headers["Vary"] = "Accept-Encoding"
+                response.headers["Content-Length"] = str(len(response.get_data()))
+        return response
+
+    @app.context_processor
+    def _inject_globals():
+        return {"current_user": getattr(g, "current_user", None), "now_ist_str": format_ist(now_ist())}
+
+    @app.teardown_appcontext
+    def _cleanup_session(_exc=None):
+        db_manager.remove_session()
+
+    @app.errorhandler(403)
+    def _forbidden(_err):
+        return render_template("auth/error.html", code=403, message="Access denied for your role."), 403
+
+    @app.errorhandler(404)
+    def _not_found(_err):
+        return render_template("auth/error.html", code=404, message="Requested record was not found."), 404
+
+    scheduler = start_background_scheduler(app)
+    app.extensions["scheduler"] = scheduler
+    if scheduler is not None:
+        atexit.register(lambda: scheduler.shutdown(wait=False) if scheduler.running else None)
+
+    return app

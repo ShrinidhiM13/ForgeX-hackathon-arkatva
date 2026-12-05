@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Error {{ code }}{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto mt-16 bg-white border border-slate-200 rounded-xl p-8 text-center">
+  <div class="text-4xl font-bold text-slate-900">{{ code }}</div>
+  <p class="text-slate-600 mt-2 text-sm">{{ message }}</p>
+  <a href="{{ url_for('auth.index') }}" class="inline-block mt-6 px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700">
+    Return to Dashboard
+  </a>
+</div>
+{% endblock %}

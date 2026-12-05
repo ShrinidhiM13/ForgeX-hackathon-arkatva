@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Escalations{% endblock %}
+{% block content %}
+<div class="bg-white border border-slate-200 rounded-xl p-6">
+  <h1 class="text-xl font-bold text-slate-900 mb-4">Nurse Escalations ({{ escalations|length }})</h1>
+  {% if escalations %}
+    <div class="space-y-4">
+      {% for esc in escalations %}
+      <div class="border border-slate-200 rounded-xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <a href="{{ url_for('patients.patient_detail', patient_id=esc.patient_id) }}" class="font-bold text-slate-900 hover:underline">{{ esc.patient.full_name }}</a>
+            <span class="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 uppercase">{{ esc.priority }}</span>
+            <span class="ml-1 px-2 py-0.5 rounded-full text-xs bg-slate-100">{{ esc.trigger_type.replace('_', ' ') }}</span>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-900 text-white">{{ esc.status }}</span>
+        </div>
+        <p class="text-sm text-slate-800 mt-2"><strong>AI Summary:</strong> {{ esc.ai_summary }}</p>
+        <p class="text-xs text-slate-600 mt-1"><strong>Pending Action:</strong> {{ esc.pending_action }}</p>
+        {% if esc.resolution_notes %}<p class="text-xs text-emerald-700 mt-1"><strong>Resolution:</strong> {{ esc.resolution_notes }}</p>{% endif %}
+        {% if esc.status != 'resolved' and user.role in ('nurse', 'admin') %}
+        <form method="post" action="{{ url_for('nurse.update_escalation_view', escalation_id=esc.id) }}" class="mt-3 flex flex-wrap gap-2 text-xs">
+          <select name="assigned_nurse_id" class="rounded border border-slate-300 px-2 py-1.5">
+            <option value="">Assign Nurse</option>
+            {% for n in nurses %}<option value="{{ n.id }}" {% if esc.assigned_nurse_id == n.id %}selected{% endif %}>{{ n.full_name }}</option>{% endfor %}
+          </select>
+          <input name="resolution_notes" placeholder="Resolution notes" class="rounded border border-slate-300 px-2 py-1.5 flex-1 min-w-[200px]" />
+          <button name="status" value="in_progress" class="px-3 py-1.5 rounded border border-slate-300 font-medium">In Progress</button>
+          <button name="status" value="resolved" class="px-3 py-1.5 rounded bg-emerald-600 text-white font-semibold">Resolve</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="text-sm text-slate-500">No escalations found.</p>
+  {% endif %}
+</div>
+{% endblock %}

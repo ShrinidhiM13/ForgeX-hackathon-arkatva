@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Discharge Summary &amp; Care Plan{% endblock %}
+{% block content %}
+{% if not care_plan %}
+<div class="max-w-3xl mx-auto bg-white border border-slate-200 rounded-xl p-6">
+  <h1 class="text-xl font-bold text-slate-900 mb-1">Create or Upload Discharge Summary</h1>
+  <p class="text-sm text-slate-600 mb-5">PyMuPDF extracts uploaded PDF text, PII is redacted before LLM processing, and Claude generates a structured care plan for review.</p>
+  <form method="post" enctype="multipart/form-data" data-wait-msg="Redacting PII and extracting structured clinical care plan via Claude AI, please wait..." class="space-y-4 text-sm">
+    <div>
+      <label class="block font-medium text-slate-700 mb-1">Patient *</label>
+      <select name="patient_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+        {% for p in patients %}
+        <option value="{{ p.id }}" {% if selected_patient_id == p.id %}selected{% endif %}>{{ p.full_name }} ({{ p.mrn }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="block font-medium text-slate-700 mb-1">Upload Discharge Summary PDF (Optional)</label>
+      <input type="file" name="pdf_file" accept=".pdf,application/pdf" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-slate-50" />
+    </div>
+    <div>
+      <label class="block font-medium text-slate-700 mb-1">Or Enter Discharge Summary Text</label>
+      <textarea name="raw_text" rows="8" placeholder="Diagnosis, discharge medications, lab tests, wound dressing schedule, and follow-up visit instructions..." class="w-full rounded-lg border border-slate-300 px-3 py-2"></textarea>
+    </div>
+    <div>
+      <label class="block font-medium text-slate-700 mb-1">Clinical Notes</label>
+      <input name="notes" placeholder="Optional clinician notes" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+    </div>
+    <label class="flex items-center gap-2 text-xs text-slate-600">
+      <input type="checkbox" name="allow_opus" value="1" /> Allow Claude Opus fallback only if Sonnet extracts zero tasks
+    </label>
+    <button type="submit" class="px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold">
+      Redact PII &amp; Generate AI Care Plan
+    </button>
+  </form>
+</div>
+{% else %}
+<div class="max-w-4xl mx-auto space-y-6">
+  <div class="bg-white border border-slate-200 rounded-xl p-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div>
+        <h1 class="text-xl font-bold text-slate-900">Review AI Care Plan: {{ care_plan.title }}</h1>
+        <p class="text-sm text-slate-600">Patient: {{ care_plan.patient.full_name }} ({{ care_plan.patient.mrn }}) · Model: {{ summary.model_used if summary else 'Claude' }}</p>
+      </div>
+      <span class="px-3 py-1 rounded-full text-xs font-semibold uppercase bg-amber-100 text-amber-800">{{ care_plan.status }}</span>
+    </div>
+    <p class="text-sm text-slate-700 mb-4">{{ care_plan.summary }}</p>
+
+    {% if care_plan.medications_json %}
+    <div class="mb-4">
+      <h2 class="text-sm font-bold text-slate-800 mb-2">Extracted Medications</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+        {% for m in care_plan.medications_json %}
+        <div class="p-2.5 rounded bg-slate-50 border border-slate-200">
+          <div class="font-semibold">{{ m.name }} {{ m.dosage }}</div>
+          <div class="text-slate-600">{{ m.frequency }} {% if m.duration_days %}· {{ m.duration_days }} days{% endif %}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('doctor.approve_plan_view', care_plan_id=care_plan.id) }}" data-wait-msg="Approving care plan and auto-scheduling IST reminder calls, please wait...">
+      <h2 class="text-sm font-bold text-slate-800 mb-2">Extracted Follow-Up Tasks (Check tasks to approve &amp; schedule calls)</h2>
+      <div class="space-y-2 mb-5">
+        {% for task in care_plan.tasks %}
+        <label class="flex items-start gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50 text-sm">
+          <input type="checkbox" name="approved_task_ids" value="{{ task.id }}" checked class="mt-1" />
+          <div class="flex-1">
+            <div class="font-semibold">[{{ task.task_type|upper }}] {{ task.title }}</div>
+            <div class="text-xs text-slate-600">{{ task.description }} · Due {{ task.due_at|ist }} · Call: {{ 'Yes' if task.requires_call else 'No' }}</div>
+          </div>
+          <span class="text-xs px-2 py-0.5 rounded bg-white border">{{ task.approval_status }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      {% if care_plan.status == 'draft' %}
+      <button type="submit" class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+        Approve Care Plan &amp; Auto-Schedule Voice Calls
+      </button>
+      {% endif %}
+    </form>
+  </div>
+
+  {% if summary and summary.redacted_text %}
+  <div class="bg-white border border-slate-200 rounded-xl p-5">
+    <h2 class="text-sm font-bold text-slate-800 mb-2">PII-Redacted Text Sent to LLM</h2>
+    <pre class="text-xs bg-slate-50 border border-slate-200 rounded p-3 whitespace-pre-wrap text-slate-600">{{ summary.redacted_text }}</pre>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
