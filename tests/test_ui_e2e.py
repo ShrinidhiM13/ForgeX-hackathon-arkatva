@@ -115,31 +115,32 @@ def test_doctor_pdf_upload_approval_and_dashboards(test_context):
 def test_landing_page_and_static_assets(test_context):
     client = test_context["client"]
 
-    # Unauthenticated visitor sees polished landing page at / and /overview
+    # Unauthenticated visitor sees Stitch landing page at / and /overview
     for path in ("/", "/overview"):
         resp = client.get(path)
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         assert "DischargeLoop" in html
+        assert "Better Care Doesn't End at Discharge." in html
+        assert 'id="platform"' in html
         assert 'id="features"' in html
         assert 'id="how-it-works"' in html
-        assert 'id="pricing"' in html
-        assert 'id="faq"' in html
-        assert "Get started" in html
-        assert "Log in" in html
-        assert "data-theme-toggle" in html
-        assert "hero-care-team.webp" in html
-        assert "patient-home-call.webp" in html
+        assert 'id="for-hospitals"' in html
+        assert 'id="demo-request"' in html
+        assert "Request a Demo" in html
+        assert "Sign In" in html
+        assert "hero_care_consultation.jpg" in html
+        assert "hero-care-team.webp" not in html
 
-    # Static theme CSS and generated editorial WebP assets resolve with 200
+    # Sign-in page uses Stitch split-screen layout with clinical team photography and Quick Demo Login
+    login_html = client.get("/login").get_data(as_text=True)
+    assert "Sign in to your care portal" in login_html
+    assert "login_clinical_team.jpg" in login_html
+    assert "Quick Demo Login" in login_html
+
+    # Static theme CSS (for product UI) and Stitch assets resolve with 200
     assert client.get("/static/css/theme.css").status_code == 200
-    for img in (
-        "hero-care-team.webp",
-        "patient-home-call.webp",
-        "testimonial-nurse.webp",
-        "testimonial-doctor.webp",
-        "testimonial-admin.webp",
-    ):
+    for img in ("hero_care_consultation.jpg", "login_clinical_team.jpg"):
         r_img = client.get(f"/static/images/{img}")
         assert r_img.status_code == 200
         assert len(r_img.data) > 1000

@@ -1,99 +1,368 @@
-{% extends "base.html" %}
-{% from "components/icons.html" import icon %}
-{% block title %}Sign In{% endblock %}
-{% block content %}
-<div class="max-w-5xl mx-auto mt-4 sm:mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-  <!-- Sign In Form Card -->
-  <div class="lg:col-span-6 dl-card p-7 sm:p-9 flex flex-col justify-between">
-    <div>
-      <div class="flex items-center justify-between gap-2 mb-6">
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold">
-          {{ icon('lock', 'w-3.5 h-3.5') }}
-          <span>Encrypted Clinical Session</span>
-        </div>
-        <a href="{{ url_for('auth.landing') }}" class="text-xs font-medium text-slate-500 hover:text-slate-900">Product Overview &rarr;</a>
-      </div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — DischargeLoop</title>
+  <meta name="description" content="Sign in to DischargeLoop to manage post-discharge care plans, automated voice follow-ups, appointments, and nurse escalations." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23087E83'/%3E%3Ctext x='16' y='21' text-anchor='middle' fill='white' font-family='system-ui,sans-serif' font-size='14' font-weight='700'%3EDL%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'primary': '#087E83',
+            'on-primary': '#FFFFFF',
+            'primary-hover': '#00696D',
+            'secondary': '#E8F5F1',
+            'on-secondary': '#18333B',
+            'background': '#F8FAF9',
+            'on-background': '#18333B',
+            'surface': '#FFFFFF',
+            'on-surface': '#18333B',
+            'surface-neutral': '#E9EFED',
+            'on-surface-neutral': '#18333B',
+            'on-surface-muted': '#48626B',
+            'accent': '#3BAA83',
+            'on-accent': '#002115',
+            'accent-text': '#006C4E',
+            'outline': '#BDC9C9',
+            'outline-subtle': '#D9E5E5',
+            'warning': '#AB653A',
+            'warning-surface': '#FFEDE5'
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'xl': '20px',
+            'full': '9999px'
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '16px',
+            'gutter-lg': '24px',
+            'gutter-xl': '32px',
+            'section-sm': '56px',
+            'section-lg': '88px',
+            'page-margin': '24px'
+          },
+          fontFamily: {
+            'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+            'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+            'title': ['"Inter"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif'],
+            'label': ['"Inter"', 'sans-serif']
+          },
+          fontSize: {
+            'display-lg': ['52px', { lineHeight: '60px', letterSpacing: '-1.2px', fontWeight: '700' }],
+            'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.6px', fontWeight: '700' }],
+            'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.7px', fontWeight: '700' }],
+            'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '700' }],
+            'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+            'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+            'title-sm': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+            'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }]
+          },
+          transitionDuration: {
+            'state-change': '150ms',
+            'surface-enter': '240ms'
+          },
+          transitionTimingFunction: {
+            'state-change': 'ease-out',
+            'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)'
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+      font-variation-settings: 'FILL' 0, 'wght' 350, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased min-h-screen">
 
-      <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Sign in to DischargeLoop</h1>
-      <p class="text-sm text-slate-600 mt-1.5 mb-6">Access post-discharge care plans, automated IST follow-ups, and escalation queues.</p>
+  <main class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
 
-      <form method="post" data-wait-msg="Verifying your credentials and preparing your clinical workspace, please wait..." class="space-y-4">
-        <div>
-          <label for="login-email" class="block text-sm font-medium text-slate-700 mb-1.5">Work Email</label>
-          <input id="login-email" type="email" name="email" required autocomplete="email" placeholder="doctor@dischargeloop.local" class="dl-input" />
-        </div>
-        <div>
-          <label for="login-password" class="block text-sm font-medium text-slate-700 mb-1.5">Password</label>
-          <input id="login-password" type="password" name="password" required autocomplete="current-password" placeholder="Enter your password" class="dl-input" />
-        </div>
-        <button type="submit" class="dl-btn dl-btn-primary w-full py-2.5 text-sm">
-          <span>Sign In</span>
-          {{ icon('arrow_right', 'w-4 h-4') }}
-        </button>
-      </form>
-    </div>
+    <!-- Left Section: Login Form -->
+    <section aria-label="Sign in form" class="lg:col-span-6 flex flex-col justify-between px-6 py-8 sm:px-12 lg:px-16 xl:px-20 bg-background">
 
-    <div class="mt-7 pt-6 border-t border-slate-200">
-      <div class="flex items-center justify-between mb-3">
-        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Quick Demo Login</p>
-        <span class="text-[11px] text-slate-400">One-click sandbox roles</span>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <form method="post" action="{{ url_for('auth.login') }}" data-wait-msg="Signing in as Hospital Admin, please wait...">
-          <input type="hidden" name="email" value="admin@dischargeloop.local" />
-          <input type="hidden" name="password" value="Admin@123" />
-          <button type="submit" class="dl-btn dl-btn-secondary w-full py-2.5 px-3 text-xs">
-            {{ icon('building', 'w-3.5 h-3.5 text-slate-600') }}
-            <span>Hospital Admin</span>
+      <!-- Top Brand Bar -->
+      <header class="flex items-center justify-between gap-4">
+        <a href="{{ url_for('auth.landing') }}" class="inline-flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT bg-secondary text-primary" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 3C7.02944 3 3 7.02944 3 12C3 16.9706 7.02944 21 12 21C16.9706 21 21 16.9706 21 12" stroke="#087E83" stroke-width="2" stroke-linecap="round"></path>
+              <path d="M18.5 4.5L21 7L18.5 9.5" stroke="#3BAA83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+              <path d="M12 8.5V15.5M8.5 12H15.5" stroke="#087E83" stroke-width="2" stroke-linecap="round"></path>
+            </svg>
+          </span>
+          <span class="font-headline text-title-lg text-on-background tracking-tight">DischargeLoop</span>
+        </a>
+
+        <a href="{{ url_for('auth.landing') }}" class="font-label text-label-md text-on-surface-muted hover:text-primary transition-colors duration-state-change">
+          &larr; Back to Home
+        </a>
+      </header>
+
+      <!-- Centered Form Container -->
+      <div class="w-full max-w-md mx-auto my-auto py-8 flex flex-col gap-6">
+        <div class="flex flex-col gap-2">
+          <h1 class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-background text-balance">
+            Sign in to your care portal
+          </h1>
+          <p id="role-subtitle" class="font-body text-body-md text-on-surface-muted text-pretty">
+            Access patient discharge summaries and follow-up schedules.
+          </p>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+          <div class="space-y-2" role="status" aria-live="polite">
+            {% for category, msg in messages %}
+            <div class="rounded-md border px-4 py-3 flex items-start gap-2.5 text-body-sm {% if category == 'error' %}bg-warning-surface border-warning/30 text-warning{% else %}bg-secondary border-outline-subtle text-on-secondary{% endif %}">
+              <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5" aria-hidden="true">{{ 'error' if category == 'error' else 'info' }}</span>
+              <span>{{ msg }}</span>
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+        {% endwith %}
+
+        <!-- Role Selector: Doctor, Nurse, Admin -->
+        <div class="flex flex-col gap-2">
+          <span id="role-group-label" class="font-label text-label-md text-on-surface">
+            Select Role
+          </span>
+          <div role="radiogroup" aria-labelledby="role-group-label" class="grid grid-cols-3 gap-3">
+            <button type="button" role="radio" aria-checked="true" data-role="doctor" data-email-placeholder="doctor@dischargeloop.local" data-subtitle="Access patient discharge summaries and follow-up schedules." class="role-btn flex flex-col items-center justify-center gap-1.5 py-3 px-3 rounded-md border-2 border-primary bg-secondary text-accent-text transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">stethoscope</span>
+              <span class="font-label text-label-md">Doctor</span>
+            </button>
+
+            <button type="button" role="radio" aria-checked="false" data-role="nurse" data-email-placeholder="nurse@dischargeloop.local" data-subtitle="Manage patient check-ins, appointments, and escalations." class="role-btn flex flex-col items-center justify-center gap-1.5 py-3 px-3 rounded-md border border-outline-subtle bg-surface text-on-surface-muted hover:border-primary hover:text-primary transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">clinical_notes</span>
+              <span class="font-label text-label-md">Nurse</span>
+            </button>
+
+            <button type="button" role="radio" aria-checked="false" data-role="admin" data-email-placeholder="admin@dischargeloop.local" data-subtitle="Oversee hospital care teams, workflows, and operational settings." class="role-btn flex flex-col items-center justify-center gap-1.5 py-3 px-3 rounded-md border border-outline-subtle bg-surface text-on-surface-muted hover:border-primary hover:text-primary transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">admin_panel_settings</span>
+              <span class="font-label text-label-md">Admin</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Login Form -->
+        <form id="login-form" method="post" class="flex flex-col gap-5">
+          <div class="flex flex-col gap-1.5">
+            <label for="email-input" class="font-label text-label-md text-on-surface">
+              Work Email
+            </label>
+            <input id="email-input" name="email" type="email" required autocomplete="email" placeholder="doctor@dischargeloop.local" class="w-full px-4 py-3 rounded-DEFAULT border border-outline bg-surface text-on-surface font-body text-body-md placeholder:text-on-surface-muted/60 focus:border-primary focus:ring-primary" />
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="password-input" class="font-label text-label-md text-on-surface">
+                Password
+              </label>
+              <a href="#forgot-password" id="forgot-link" class="font-label text-label-md text-primary hover:text-primary-hover transition-colors duration-state-change">
+                Forgot password?
+              </a>
+            </div>
+            <div class="relative">
+              <input id="password-input" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password" class="w-full pl-4 pr-11 py-3 rounded-DEFAULT border border-outline bg-surface text-on-surface font-body text-body-md placeholder:text-on-surface-muted/60 focus:border-primary focus:ring-primary" />
+              <button id="toggle-password" type="button" aria-label="Show password" class="absolute inset-y-0 right-0 px-3 flex items-center justify-center text-on-surface-muted hover:text-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-r-DEFAULT">
+                <span id="password-eye-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-3">
+            <label class="inline-flex items-center gap-2.5 cursor-pointer">
+              <input id="remember-me" type="checkbox" class="w-4 h-4 rounded-sm border-outline text-primary focus:ring-primary" />
+              <span class="font-body text-body-sm text-on-surface-muted">
+                Keep me signed in on this workstation
+              </span>
+            </label>
+          </div>
+
+          <button id="submit-btn" type="submit" class="w-full mt-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-DEFAULT bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+            <span id="submit-btn-label" class="font-label text-label-lg">Sign In as Doctor</span>
           </button>
         </form>
-        <form method="post" action="{{ url_for('auth.login') }}" data-wait-msg="Signing in as Attending Doctor, please wait...">
-          <input type="hidden" name="email" value="doctor@dischargeloop.local" />
-          <input type="hidden" name="password" value="Doctor@123" />
-          <button type="submit" class="dl-btn w-full py-2.5 px-3 border border-teal-200 dark:border-teal-700 bg-teal-50 hover:bg-teal-100 dark:bg-teal-900/40 dark:hover:bg-teal-900/60 text-teal-800 text-xs">
-            {{ icon('stethoscope', 'w-3.5 h-3.5') }}
-            <span>Doctor</span>
-          </button>
-        </form>
-        <form method="post" action="{{ url_for('auth.login') }}" data-wait-msg="Signing in as Follow-up Nurse, please wait...">
-          <input type="hidden" name="email" value="nurse@dischargeloop.local" />
-          <input type="hidden" name="password" value="Nurse@123" />
-          <button type="submit" class="dl-btn w-full py-2.5 px-3 border border-sky-200 dark:border-sky-700 bg-sky-50 hover:bg-sky-100 dark:bg-sky-900/40 dark:hover:bg-sky-900/60 text-sky-800 text-xs">
-            {{ icon('heart_pulse', 'w-3.5 h-3.5') }}
-            <span>Nurse</span>
-          </button>
-        </form>
-      </div>
-    </div>
-  </div>
 
-  <!-- Clinical Reassurance Visual Panel -->
-  <div class="lg:col-span-6 dl-card overflow-hidden flex flex-col">
-    <div class="h-64 sm:h-72 overflow-hidden border-b border-slate-200">
-      <img src="{{ url_for('static', filename='images/hero-care-team.webp') }}" alt="Physician and nurse reviewing post-discharge patient progress" class="w-full h-full object-cover" />
-    </div>
-    <div class="p-7 flex-1 flex flex-col justify-between space-y-5">
-      <div>
-        <h2 class="text-lg font-bold text-slate-900">Protected Clinical Coordination</h2>
-        <p class="text-sm text-slate-600 mt-1.5 leading-relaxed">
-          Every record, PDF summary, voice check-in transcript, and appointment update is role-scoped and time-stamped in Indian Standard Time (IST).
-        </p>
+        <!-- Inline Status Feedback -->
+        <div id="login-feedback" class="hidden rounded-md bg-secondary border border-outline-subtle p-4 flex items-start gap-3" role="status">
+          <span class="material-symbols-outlined text-[20px] text-accent-text shrink-0 mt-0.5" aria-hidden="true">info</span>
+          <div class="flex flex-col gap-0.5">
+            <p id="login-feedback-title" class="font-headline text-title-sm text-on-secondary">Password reset instructions</p>
+            <p id="login-feedback-body" class="font-body text-body-sm text-on-surface-muted">Contact your hospital IT administrator or enter your work email to receive a reset link.</p>
+          </div>
+        </div>
+
+        <!-- Quick Demo Login -->
+        <div class="pt-5 border-t border-outline-subtle">
+          <div class="flex items-center justify-between mb-3">
+            <p class="font-label text-label-sm uppercase tracking-wider text-on-surface-muted">Quick Demo Login</p>
+            <span class="font-body text-body-sm text-on-surface-muted">One-click sandbox roles</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <form method="post" action="{{ url_for('auth.login') }}" class="h-full">
+              <input type="hidden" name="email" value="admin@dischargeloop.local" />
+              <input type="hidden" name="password" value="Admin@123" />
+              <button type="submit" class="w-full h-full inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-DEFAULT border border-outline-subtle bg-surface hover:bg-secondary hover:border-primary text-on-surface font-label text-xs whitespace-nowrap transition-colors duration-state-change cursor-pointer">
+                <span class="material-symbols-outlined text-[15px] text-on-surface-muted shrink-0" aria-hidden="true">admin_panel_settings</span>
+                <span>Hospital Admin</span>
+              </button>
+            </form>
+            <form method="post" action="{{ url_for('auth.login') }}" class="h-full">
+              <input type="hidden" name="email" value="doctor@dischargeloop.local" />
+              <input type="hidden" name="password" value="Doctor@123" />
+              <button type="submit" class="w-full h-full inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-DEFAULT border border-primary/30 bg-secondary hover:bg-primary hover:text-on-primary text-accent-text font-label text-xs whitespace-nowrap transition-colors duration-state-change cursor-pointer">
+                <span class="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">stethoscope</span>
+                <span>Doctor</span>
+              </button>
+            </form>
+            <form method="post" action="{{ url_for('auth.login') }}" class="h-full">
+              <input type="hidden" name="email" value="nurse@dischargeloop.local" />
+              <input type="hidden" name="password" value="Nurse@123" />
+              <button type="submit" class="w-full h-full inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-DEFAULT border border-outline-subtle bg-surface hover:bg-secondary hover:border-primary text-primary font-label text-xs whitespace-nowrap transition-colors duration-state-change cursor-pointer">
+                <span class="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">clinical_notes</span>
+                <span>Nurse</span>
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
-      <div class="space-y-2.5 text-xs text-slate-600">
-        <div class="flex items-center gap-2.5">
-          <span class="h-6 w-6 rounded-md bg-teal-50 text-teal-700 inline-flex items-center justify-center">{{ icon('shield_check', 'w-3.5 h-3.5') }}</span>
-          <span>Automatic PII masking before Claude extracts discharge tasks</span>
+
+      <!-- Footer Note -->
+      <footer class="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-outline-subtle">
+        <span class="font-body text-body-sm text-on-surface-muted">
+          &copy; 2026 DischargeLoop
+        </span>
+        <span class="font-body text-body-sm text-on-surface-muted">
+          Need hospital access? <a href="{{ url_for('auth.landing') }}#demo-request" class="text-primary font-medium hover:underline">Request a Demo</a>
+        </span>
+      </footer>
+
+    </section>
+
+    <!-- Right Section: Editorial Healthcare Image -->
+    <section aria-label="Hospital care coordination" class="lg:col-span-6 bg-secondary p-6 lg:p-10 flex flex-col justify-between gap-6">
+      <div class="flex-1 rounded-xl overflow-hidden border border-outline-subtle bg-surface shadow-[0_16px_40px_-12px_rgba(24,51,59,0.10)] min-h-[320px]">
+        <img
+          src="{{ url_for('static', filename='images/login_clinical_team.jpg') }}"
+          alt="A physician and nursing coordinator reviewing a patient care plan together in a bright modern hospital corridor"
+          class="w-full h-full object-cover object-center"
+        />
+      </div>
+
+      <div class="bg-surface border border-outline-subtle rounded-lg p-5 flex items-start gap-4">
+        <div class="w-10 h-10 rounded-DEFAULT bg-secondary text-primary flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">verified_user</span>
         </div>
-        <div class="flex items-center gap-2.5">
-          <span class="h-6 w-6 rounded-md bg-emerald-50 text-emerald-700 inline-flex items-center justify-center">{{ icon('phone_call', 'w-3.5 h-3.5') }}</span>
-          <span>Live HeyKoala Indian-English voice check-ins &amp; audio recordings</span>
-        </div>
-        <div class="flex items-center gap-2.5">
-          <span class="h-6 w-6 rounded-md bg-amber-50 text-amber-700 inline-flex items-center justify-center">{{ icon('bell', 'w-3.5 h-3.5') }}</span>
-          <span>Automated nurse escalation summaries on missed calls or patient help</span>
+        <div class="flex flex-col gap-1">
+          <p class="font-headline text-title-sm text-on-surface">
+            Coordinated post-discharge follow-up for clinical teams
+          </p>
+          <p class="font-body text-body-sm text-on-surface-muted text-pretty">
+            Built for doctors, nursing coordinators, and hospital administrators to stay aligned on every patient's recovery schedule.
+          </p>
         </div>
       </div>
-    </div>
-  </div>
-</div>
-{% endblock %}
+    </section>
+
+  </main>
+
+  <script>
+    (function () {
+      const roleButtons = document.querySelectorAll('.role-btn');
+      const emailInput = document.getElementById('email-input');
+      const roleSubtitle = document.getElementById('role-subtitle');
+      const submitBtnLabel = document.getElementById('submit-btn-label');
+      const loginFeedback = document.getElementById('login-feedback');
+      const loginFeedbackTitle = document.getElementById('login-feedback-title');
+      const togglePasswordBtn = document.getElementById('toggle-password');
+      const passwordInput = document.getElementById('password-input');
+      const passwordEyeIcon = document.getElementById('password-eye-icon');
+      const forgotLink = document.getElementById('forgot-link');
+
+      let activeRoleLabel = 'Doctor';
+
+      roleButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          roleButtons.forEach(function (other) {
+            other.setAttribute('aria-checked', 'false');
+            other.classList.remove('border-2', 'border-primary', 'bg-secondary', 'text-accent-text');
+            other.classList.add('border', 'border-outline-subtle', 'bg-surface', 'text-on-surface-muted');
+          });
+
+          btn.setAttribute('aria-checked', 'true');
+          btn.classList.remove('border', 'border-outline-subtle', 'bg-surface', 'text-on-surface-muted');
+          btn.classList.add('border-2', 'border-primary', 'bg-secondary', 'text-accent-text');
+
+          const role = btn.getAttribute('data-role') || 'doctor';
+          activeRoleLabel = role.charAt(0).toUpperCase() + role.slice(1);
+
+          if (emailInput) {
+            emailInput.setAttribute('placeholder', btn.getAttribute('data-email-placeholder') || 'doctor@dischargeloop.local');
+          }
+          if (roleSubtitle) {
+            roleSubtitle.textContent = btn.getAttribute('data-subtitle') || '';
+          }
+          if (submitBtnLabel) {
+            submitBtnLabel.textContent = 'Sign In as ' + activeRoleLabel;
+          }
+          if (loginFeedback) {
+            loginFeedback.classList.add('hidden');
+          }
+        });
+      });
+
+      if (togglePasswordBtn && passwordInput && passwordEyeIcon) {
+        togglePasswordBtn.addEventListener('click', function () {
+          const isPassword = passwordInput.getAttribute('type') === 'password';
+          passwordInput.setAttribute('type', isPassword ? 'text' : 'password');
+          passwordEyeIcon.textContent = isPassword ? 'visibility_off' : 'visibility';
+          togglePasswordBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+        });
+      }
+
+      if (forgotLink && loginFeedback && loginFeedbackTitle) {
+        forgotLink.addEventListener('click', function (e) {
+          e.preventDefault();
+          loginFeedbackTitle.textContent = 'Password reset instructions';
+          const bodyEl = document.getElementById('login-feedback-body');
+          if (bodyEl) {
+            bodyEl.textContent = 'Contact your hospital IT administrator or enter your work email to receive a reset link.';
+          }
+          loginFeedback.classList.remove('hidden');
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
