@@ -1,96 +1,116 @@
 {% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/status_badge.html" import status_badge %}
 {% block title %}{{ patient.full_name }}{% endblock %}
 {% block content %}
-<div class="bg-white border border-slate-200 rounded-xl p-6 mb-6">
-  <div class="flex flex-wrap items-start justify-between gap-4">
-    <div>
-      <div class="flex items-center gap-3">
-        <h1 class="text-2xl font-bold text-slate-900">{{ patient.full_name }}</h1>
-        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200">{{ patient.mrn }}</span>
-        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase bg-slate-100 text-slate-700">{{ patient.status }}</span>
+<!-- Patient Summary Header -->
+<div class="dl-card p-6 sm:p-7 mb-7">
+  <div class="flex flex-wrap items-start justify-between gap-5">
+    <div class="space-y-2">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">{{ patient.full_name }}</h1>
+        <span class="px-2.5 py-0.5 rounded-lg text-xs font-mono font-semibold bg-teal-50 text-teal-800 border border-teal-200 tabular-nums">{{ patient.mrn }}</span>
+        {{ status_badge(patient.status) }}
       </div>
-      <p class="text-sm text-slate-600 mt-1">
-        Phone: {{ patient.phone }} · Diagnosis: {{ patient.primary_diagnosis or 'N/A' }} · Discharge Date: {{ patient.discharge_date|ist_date }}
-      </p>
-      <p class="text-xs text-slate-500 mt-1">
-        Doctor: {{ patient.assigned_doctor.full_name if patient.assigned_doctor else 'Unassigned' }} ·
-        Nurse: {{ patient.assigned_nurse.full_name if patient.assigned_nurse else 'Unassigned' }}
-      </p>
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-slate-600">
+        <span class="inline-flex items-center gap-1.5">{{ icon('phone_call', 'w-4 h-4 text-teal-600') }} <span class="font-mono tabular-nums">{{ patient.phone }}</span></span>
+        <span class="inline-flex items-center gap-1.5">{{ icon('activity', 'w-4 h-4 text-sky-600') }} Diagnosis: <strong class="text-slate-800">{{ patient.primary_diagnosis or 'N/A' }}</strong></span>
+        <span class="inline-flex items-center gap-1.5">{{ icon('calendar', 'w-4 h-4 text-slate-500') }} Discharged: <span class="tabular-nums">{{ patient.discharge_date|ist_date }}</span></span>
+      </div>
+      <div class="text-xs text-slate-500 flex flex-wrap items-center gap-4 pt-0.5">
+        <span>Attending Doctor: <strong class="text-slate-700">{{ patient.assigned_doctor.full_name if patient.assigned_doctor else 'Unassigned' }}</strong></span>
+        <span>· Assigned Nurse: <strong class="text-slate-700">{{ patient.assigned_nurse.full_name if patient.assigned_nurse else 'Unassigned' }}</strong></span>
+      </div>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <form method="post" action="{{ url_for('patients.call_patient_now', patient_id=patient.id) }}" data-wait-msg="Checking phone rules &amp; patient care plan, initiating Indian-English AI call — please wait..." class="flex items-center gap-1.5">
-        <input type="text" name="phone_number" value="{{ patient.phone }}" aria-label="Phone number to call" class="w-40 rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-mono" />
-        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
-          Call Now
+
+    <div class="flex flex-wrap items-center gap-2.5">
+      <form method="post" action="{{ url_for('patients.call_patient_now', patient_id=patient.id) }}" data-wait-msg="Checking phone rules &amp; patient care plan, initiating Indian-English AI call — please wait..." class="flex items-center gap-2">
+        <input type="text" name="phone_number" value="{{ patient.phone }}" aria-label="Phone number to call" class="w-40 rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono tabular-nums" />
+        <button type="submit" class="dl-btn dl-btn-primary px-4 py-2 text-sm">
+          {{ icon('phone_call', 'w-4 h-4') }}
+          <span>Call Now</span>
         </button>
       </form>
       {% if user.role in ('doctor', 'admin') %}
-      <a href="{{ url_for('doctor.new_discharge', patient_id=patient.id) }}" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold">
-        + Discharge Summary / PDF
+      <a href="{{ url_for('doctor.new_discharge', patient_id=patient.id) }}" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">
+        {{ icon('upload', 'w-4 h-4 text-teal-600') }}
+        <span>+ Discharge Summary / PDF</span>
       </a>
       {% endif %}
     </div>
   </div>
 </div>
 
+<!-- Two-Column Clinical Layout -->
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <!-- Main Clinical Column -->
   <div class="lg:col-span-2 space-y-6">
-    <!-- Care Plans -->
-    <div class="bg-white border border-slate-200 rounded-xl p-5">
-      <h2 class="text-base font-bold text-slate-900 mb-3">Care Plans &amp; Follow-Up Tasks</h2>
-      {% if care_plans %}
-        {% for plan in care_plans %}
-        <div class="border border-slate-200 rounded-lg p-4 mb-4">
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <div class="font-semibold text-sm">{{ plan.title }}</div>
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100">{{ plan.status }}</span>
-              <a href="{{ url_for('doctor.review_care_plan', care_plan_id=plan.id) }}" class="text-xs text-teal-700 font-semibold hover:underline">Review</a>
-            </div>
+    <!-- 1. Active Escalations if any (highest urgency first) -->
+    {% if escalations %}
+    <div class="dl-card p-6 border-rose-200">
+      <div class="flex items-center gap-2.5 mb-3">
+        <span class="h-8 w-8 rounded-lg bg-rose-50 text-rose-700 inline-flex items-center justify-center">{{ icon('alert_triangle', 'w-4 h-4') }}</span>
+        <h2 class="text-base font-bold text-slate-900">Clinical Escalations ({{ escalations|length }})</h2>
+      </div>
+      <div class="space-y-3">
+        {% for esc in escalations %}
+        <div class="p-3.5 rounded-xl border {% if esc.status == 'resolved' %}border-slate-200 bg-slate-50{% else %}border-rose-200 bg-rose-50/40{% endif %} text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <span class="font-semibold text-slate-900">{{ esc.trigger_type.replace('_', ' ')|title }}</span>
+            <div class="flex items-center gap-2">{{ status_badge(esc.priority) }}{{ status_badge(esc.status) }}</div>
           </div>
-          {% if plan.summary %}<p class="text-xs text-slate-600 mb-3">{{ plan.summary }}</p>{% endif %}
-          <div class="space-y-2 text-xs">
-            {% for t in plan.tasks %}
-            <div class="flex items-center justify-between bg-slate-50 rounded-md px-3 py-2">
-              <div>
-                <span class="font-semibold uppercase text-teal-700">[{{ t.task_type }}]</span>
-                <span class="font-medium text-slate-900">{{ t.title }}</span>
-                <span class="text-slate-500">· Due {{ t.due_at|ist }}</span>
-              </div>
-              <span class="px-2 py-0.5 rounded bg-white border text-slate-700">{{ t.status }}</span>
-            </div>
-            {% endfor %}
-          </div>
+          <p class="text-xs text-slate-700">{{ esc.ai_summary }}</p>
         </div>
         {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- 2. Care Plans & Tasks -->
+    <div class="dl-card p-6">
+      <div class="flex items-center gap-2.5 mb-4">
+        <span class="h-8 w-8 rounded-lg bg-teal-50 text-teal-700 inline-flex items-center justify-center">{{ icon('clipboard_check', 'w-4 h-4') }}</span>
+        <h2 class="text-base font-bold text-slate-900">Care Plans &amp; Follow-Up Tasks</h2>
+      </div>
+      {% if care_plans %}
+        <div class="space-y-4">
+        {% for plan in care_plans %}
+          <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="font-bold text-sm text-slate-900">{{ plan.title }}</div>
+              <div class="flex items-center gap-2">
+                {{ status_badge(plan.status) }}
+                <a href="{{ url_for('doctor.review_care_plan', care_plan_id=plan.id) }}" class="text-xs text-teal-700 font-semibold hover:underline">Review &rarr;</a>
+              </div>
+            </div>
+            {% if plan.summary %}<p class="text-xs text-slate-600 mb-3 leading-relaxed">{{ plan.summary }}</p>{% endif %}
+            <div class="space-y-2 text-xs">
+              {% for t in plan.tasks %}
+              <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-800 font-semibold uppercase text-[11px]">{{ t.task_type }}</span>
+                  <span class="font-semibold text-slate-900">{{ t.title }}</span>
+                  <span class="text-slate-500 tabular-nums">· Due {{ t.due_at|ist }}</span>
+                </div>
+                {{ status_badge(t.status) }}
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+        </div>
       {% else %}
-        <p class="text-sm text-slate-500">No care plans generated yet.</p>
+        <div class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">No care plans generated yet.</div>
       {% endif %}
     </div>
 
-    <!-- Patient Care Timeline -->
-    <div class="bg-white border border-slate-200 rounded-xl p-5">
-      <h2 class="text-base font-bold text-slate-900 mb-4">Patient Care Timeline (Chronological)</h2>
-      {% if timeline %}
-        <ol class="relative border-l border-slate-200 ml-3 space-y-4">
-          {% for ev in timeline %}
-          <li class="ml-5">
-            <span class="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full bg-teal-600 border-2 border-white"></span>
-            <div class="text-xs text-slate-400">{{ ev.occurred_at|ist }} · {{ ev.event_type }}</div>
-            <div class="text-sm font-semibold text-slate-900">{{ ev.title }}</div>
-            {% if ev.description %}<p class="text-xs text-slate-600 mt-0.5">{{ ev.description }}</p>{% endif %}
-          </li>
-          {% endfor %}
-        </ol>
-      {% else %}
-        <p class="text-sm text-slate-500">No timeline activity recorded yet.</p>
-      {% endif %}
-    </div>
-
-    <!-- Voice Calls -->
-    <div class="bg-white border border-slate-200 rounded-xl p-5">
-      <div class="flex items-center justify-between gap-2 mb-3">
-        <h2 class="text-base font-bold text-slate-900">HeyKoala Outbound Calls, Recordings &amp; Transcripts</h2>
+    <!-- 3. Voice Calls, Recordings & Transcripts -->
+    <div class="dl-card p-6">
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2.5">
+          <span class="h-8 w-8 rounded-lg bg-sky-50 text-sky-700 inline-flex items-center justify-center">{{ icon('phone_call', 'w-4 h-4') }}</span>
+          <h2 class="text-base font-bold text-slate-900">HeyKoala Outbound Calls, Recordings &amp; Transcripts</h2>
+        </div>
         <a href="{{ url_for('patients.calls_index') }}" class="text-xs font-semibold text-teal-700 hover:underline">All Call Logs &rarr;</a>
       </div>
       {% if calls %}
@@ -98,62 +118,68 @@
           {% for c in calls %}
           <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/40">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span class="font-mono text-xs text-slate-500">#{{ c.id }}</span>
-                <span class="font-semibold text-slate-900">{{ c.call_purpose.replace('_', ' ')|title }}</span>
-                <span class="text-xs text-slate-600">&rarr; {{ c.recipient_type }} ({{ c.to_number }})</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-xs text-slate-500 tabular-nums">#{{ c.id }}</span>
+                <span class="font-bold text-slate-900">{{ c.call_purpose.replace('_', ' ')|title }}</span>
+                <span class="text-xs text-slate-600">&rarr; {{ c.recipient_type }} (<span class="font-mono tabular-nums">{{ c.to_number }}</span>)</span>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-800">{{ c.status }} · {{ c.outcome or 'pending' }}</span>
+                {{ status_badge(c.status, (c.status ~ ' · ' ~ (c.outcome or 'pending'))) }}
                 {% if c.status in ('scheduled', 'retry_scheduled', 'queued') %}
                 <form method="post" action="{{ url_for('patients.dispatch_call_now', call_id=c.id) }}" data-wait-msg="Dispatching outbound call #{{ c.id }}, please wait...">
-                  <button class="px-2.5 py-1 rounded bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold">Dispatch Now</button>
+                  <button class="dl-btn dl-btn-primary px-3 py-1.5 text-xs">Dispatch Now</button>
                 </form>
                 {% endif %}
                 {% if c.room_name or c.status != 'scheduled' %}
                 <form method="post" action="{{ url_for('patients.sync_call_now', call_id=c.id) }}" data-wait-msg="Syncing recording audio &amp; User/Agent transcript for Call #{{ c.id }}, please wait...">
-                  <button class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">Sync Transcript &amp; Audio</button>
+                  <button class="dl-btn dl-btn-secondary px-3 py-1.5 text-xs">
+                    {{ icon('refresh', 'w-3.5 h-3.5') }}
+                    <span>Sync Transcript &amp; Audio</span>
+                  </button>
                 </form>
                 {% endif %}
               </div>
             </div>
-            <div class="text-xs text-slate-500 mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-              <span>Scheduled: {{ c.scheduled_for|ist }}</span>
-              {% if c.completed_at %}<span>Completed: {{ c.completed_at|ist }}</span>{% endif %}
-              {% if c.duration_seconds is not none %}<span>Duration: {{ c.duration_seconds }}s</span>{% endif %}
+            <div class="text-xs text-slate-500 mt-2 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+              <span>Scheduled: <strong class="text-slate-700">{{ c.scheduled_for|ist }}</strong></span>
+              {% if c.completed_at %}<span>Completed: <strong class="text-slate-700">{{ c.completed_at|ist }}</strong></span>{% endif %}
+              {% if c.duration_seconds is not none %}<span>Duration: <strong class="text-slate-700">{{ c.duration_seconds }}s</strong></span>{% endif %}
               <span>Attempts: {{ c.attempt_count }}/{{ c.max_retries }}</span>
               {% if c.room_name %}<span class="font-mono">Room: {{ c.room_name }}</span>{% endif %}
             </div>
             {% if c.outcome_summary %}
-            <p class="text-xs text-slate-700 mt-2"><strong>Summary:</strong> {{ c.outcome_summary }}</p>
+            <p class="text-xs text-slate-700 mt-2.5"><strong>Summary:</strong> {{ c.outcome_summary }}</p>
             {% endif %}
             {% if c.recording_url %}
-            <div class="mt-2.5">
-              <div class="text-[11px] font-semibold text-slate-600 mb-1">Call Recording Audio</div>
+            <div class="mt-3 p-3 rounded-lg bg-white border border-slate-200">
+              <div class="text-[11px] font-semibold text-slate-600 mb-1.5 inline-flex items-center gap-1.5">{{ icon('volume_2', 'w-3.5 h-3.5 text-teal-600') }} Call Recording Audio</div>
               <audio controls preload="none" src="{{ c.recording_url }}" class="w-full h-9"></audio>
             </div>
             {% endif %}
             {% if c.transcript %}
-            <div class="mt-2.5">
+            <div class="mt-3">
               <div class="text-[11px] font-semibold text-slate-600 mb-1">Conversation Transcript (Agent vs User / Patient)</div>
-              <pre class="text-xs font-mono bg-white border border-slate-200 rounded-lg p-3 whitespace-pre-wrap text-slate-800 max-h-60 overflow-y-auto">{{ c.transcript }}</pre>
+              <pre class="dl-scroll text-xs font-mono bg-white border border-slate-200 rounded-lg p-3 whitespace-pre-wrap text-slate-800 max-h-60 overflow-y-auto">{{ c.transcript }}</pre>
             </div>
             {% endif %}
             {% if c.attempts %}
-            <details class="mt-2.5 text-xs">
-              <summary class="cursor-pointer font-semibold text-teal-700 hover:underline">Attempt &amp; Lifecycle Event Logs ({{ c.attempts|length }})</summary>
+            <details class="mt-3 text-xs">
+              <summary class="cursor-pointer font-semibold text-teal-700 hover:underline inline-flex items-center gap-1">
+                <span>Attempt &amp; Lifecycle Event Logs ({{ c.attempts|length }})</span>
+                <span class="dl-chevron">{{ icon('chevron_down', 'w-3.5 h-3.5') }}</span>
+              </summary>
               <div class="mt-2 space-y-2">
                 {% for a in c.attempts %}
-                <div class="bg-white border border-slate-200 rounded-lg p-2.5">
-                  <div class="font-medium text-slate-800">
+                <div class="bg-white border border-slate-200 rounded-lg p-3">
+                  <div class="font-semibold text-slate-800 tabular-nums">
                     Attempt #{{ a.attempt_number }} · {{ a.status }}
                     {% if a.duration_seconds is not none %} · {{ a.duration_seconds }}s{% endif %}
                     · Started: {{ a.started_at|ist_short }}
                     {% if a.ended_at %} · Ended: {{ a.ended_at|ist_short }}{% endif %}
                   </div>
-                  {% if a.error_message %}<div class="text-rose-700 mt-0.5">Error: {{ a.error_message }}</div>{% endif %}
+                  {% if a.error_message %}<div class="text-rose-700 mt-1">Error: {{ a.error_message }}</div>{% endif %}
                   {% if a.events %}
-                  <ul class="mt-1 space-y-0.5 text-[11px] text-slate-600 font-mono">
+                  <ul class="mt-1.5 space-y-0.5 text-[11px] text-slate-600 font-mono">
                     {% for ev in a.events %}
                     <li>[{{ ev.received_at_ist or (ev.timestamp|ist_short) }}] {{ ev.event or ev.event_type or 'event' }} {% if ev.status %}({{ ev.status }}){% endif %} {% if ev.duration_seconds %}· {{ ev.duration_seconds }}s{% endif %}</li>
                     {% endfor %}
@@ -168,87 +194,127 @@
           {% endfor %}
         </div>
       {% else %}
-        <p class="text-sm text-slate-500">No automated voice calls scheduled yet.</p>
+        <div class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">No automated voice calls scheduled yet.</div>
+      {% endif %}
+    </div>
+
+    <!-- 4. Patient Care Timeline -->
+    <div class="dl-card p-6">
+      <div class="flex items-center gap-2.5 mb-5">
+        <span class="h-8 w-8 rounded-lg bg-slate-100 text-slate-700 inline-flex items-center justify-center">{{ icon('activity', 'w-4 h-4') }}</span>
+        <h2 class="text-base font-bold text-slate-900">Patient Care Timeline (Chronological)</h2>
+      </div>
+      {% if timeline %}
+        <ol class="relative border-l-2 border-slate-200 ml-3 space-y-5">
+          {% for ev in timeline %}
+          <li class="ml-5">
+            <span class="absolute -left-[7px] mt-1.5 h-3 w-3 rounded-full bg-teal-600 ring-4 ring-white dark:ring-slate-900"></span>
+            <div class="text-xs text-slate-500 tabular-nums">{{ ev.occurred_at|ist }} · <span class="uppercase font-medium">{{ ev.event_type.replace('_', ' ') }}</span></div>
+            <div class="text-sm font-semibold text-slate-900 mt-0.5">{{ ev.title }}</div>
+            {% if ev.description %}<p class="text-xs text-slate-600 mt-0.5 leading-relaxed">{{ ev.description }}</p>{% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <div class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">No timeline activity recorded yet.</div>
       {% endif %}
     </div>
   </div>
 
-  <!-- Right Column: Caregivers, Appointments, TPA Documents -->
+  <!-- Right Sidebar: Caregivers, Appointments, TPA Documents -->
   <div class="space-y-6">
-    <div class="bg-white border border-slate-200 rounded-xl p-5">
-      <h2 class="text-base font-bold text-slate-900 mb-3">Caregivers</h2>
+    <!-- Caregivers -->
+    <div class="dl-card p-6">
+      <div class="flex items-center gap-2 mb-3">
+        {{ icon('users', 'w-4 h-4 text-teal-600') }}
+        <h2 class="text-base font-bold text-slate-900">Caregivers</h2>
+      </div>
       {% for cg in patient.caregivers %}
-      <div class="text-sm border-b border-slate-100 pb-2 mb-2">
-        <div class="font-semibold">{{ cg.full_name }} ({{ cg.relationship_label or 'Caregiver' }})</div>
-        <div class="text-xs text-slate-600">{{ cg.phone }} {% if cg.preferred_for_calls %}· Preferred for Calls{% endif %}</div>
+      <div class="text-sm border-b border-slate-100 pb-2.5 mb-2.5">
+        <div class="font-semibold text-slate-900">{{ cg.full_name }} <span class="text-xs font-normal text-slate-500">({{ cg.relationship_label or 'Caregiver' }})</span></div>
+        <div class="text-xs text-slate-600 font-mono mt-0.5">{{ cg.phone }} {% if cg.preferred_for_calls %}· <span class="text-teal-700 font-sans font-semibold">Preferred for Calls</span>{% endif %}</div>
       </div>
       {% else %}
-      <p class="text-xs text-slate-500 mb-3">No caregivers listed.</p>
+      <p class="text-xs text-slate-500 mb-3">No caregivers listed yet.</p>
       {% endfor %}
-      <form method="post" action="{{ url_for('patients.add_caregiver', patient_id=patient.id) }}" class="space-y-2 text-xs mt-3">
-        <input name="full_name" required placeholder="Caregiver Name" class="w-full rounded border border-slate-300 px-2.5 py-1.5" />
-        <input name="phone" required placeholder="Phone (+91...)" class="w-full rounded border border-slate-300 px-2.5 py-1.5" />
-        <input name="relationship" placeholder="Relationship" class="w-full rounded border border-slate-300 px-2.5 py-1.5" />
-        <label class="flex items-center gap-1.5"><input type="checkbox" name="preferred_for_calls" value="1" /> Prefer for voice calls</label>
-        <button class="w-full py-1.5 rounded bg-slate-900 text-white font-semibold">Add Caregiver</button>
+      <form method="post" action="{{ url_for('patients.add_caregiver', patient_id=patient.id) }}" class="space-y-2.5 text-xs mt-4">
+        <input name="full_name" required placeholder="Caregiver Name" class="dl-input text-xs" />
+        <input name="phone" required placeholder="Phone (+91...)" class="dl-input text-xs" />
+        <input name="relationship" placeholder="Relationship" class="dl-input text-xs" />
+        <label class="flex items-center gap-2 text-slate-600 pt-0.5">
+          <input type="checkbox" name="preferred_for_calls" value="1" class="rounded border-slate-300 text-teal-600" />
+          <span>Prefer for automated voice calls</span>
+        </label>
+        <button class="dl-btn dl-btn-secondary w-full py-2 text-xs">Add Caregiver</button>
       </form>
     </div>
 
-    <div class="bg-white border border-slate-200 rounded-xl p-5">
-      <h2 class="text-base font-bold text-slate-900 mb-3">Appointments ({{ appointments|length }})</h2>
+    <!-- Appointments -->
+    <div class="dl-card p-6">
+      <div class="flex items-center gap-2 mb-3">
+        {{ icon('calendar', 'w-4 h-4 text-teal-600') }}
+        <h2 class="text-base font-bold text-slate-900">Appointments ({{ appointments|length }})</h2>
+      </div>
       {% for a in appointments %}
-      <div class="text-xs border-b border-slate-100 pb-2 mb-2">
-        <div class="font-semibold">{{ a.appointment_type.replace('_', ' ')|title }} · {{ a.confirmation_code }}</div>
-        <div class="text-slate-600">{{ a.scheduled_start|ist }} · Status: {{ a.status }}</div>
+      <div class="text-xs border-b border-slate-100 pb-2.5 mb-2.5 space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-semibold text-slate-900">{{ a.appointment_type.replace('_', ' ')|title }}</span>
+          {{ status_badge(a.status) }}
+        </div>
+        <div class="text-slate-600 tabular-nums">{{ a.scheduled_start|ist }} · Code <span class="font-mono font-semibold">{{ a.confirmation_code }}</span></div>
       </div>
       {% else %}
-      <p class="text-xs text-slate-500 mb-3">No appointments booked.</p>
+      <p class="text-xs text-slate-500 mb-3">No appointments booked yet.</p>
       {% endfor %}
-      <form method="post" action="{{ url_for('patients.appointments_index') }}" class="space-y-2 text-xs mt-3">
+      <form method="post" action="{{ url_for('patients.appointments_index') }}" class="space-y-2.5 text-xs mt-4" data-wait-msg="Validating slot availability and booking appointment, please wait...">
         <input type="hidden" name="patient_id" value="{{ patient.id }}" />
-        <select name="appointment_type" class="w-full rounded border border-slate-300 px-2.5 py-1.5">
+        <select name="appointment_type" class="dl-input text-xs">
           <option value="doctor">Doctor Visit</option>
           <option value="lab_test">Lab Test</option>
           <option value="dressing">Dressing</option>
           <option value="home_sample_collection">Home Sample Collection</option>
         </select>
         {% if slots %}
-        <select name="slot_id" class="w-full rounded border border-slate-300 px-2.5 py-1.5">
+        <select name="slot_id" class="dl-input text-xs">
           <option value="">Select Available Slot (or pick custom below)</option>
           {% for s in slots %}<option value="{{ s.id }}">{{ s.slot_type }} · {{ s.slot_start|ist_short }} · {{ s.provider_name }}</option>{% endfor %}
         </select>
         {% endif %}
         <label class="block text-[11px] font-medium text-slate-600">Custom Date &amp; Time (IST)</label>
-        <input type="datetime-local" name="scheduled_start" class="w-full rounded border border-slate-300 px-2.5 py-1.5" />
-        <button class="w-full py-1.5 rounded bg-teal-600 text-white font-semibold">Book Appointment</button>
+        <input type="datetime-local" name="scheduled_start" class="dl-input text-xs" />
+        <button class="dl-btn dl-btn-primary w-full py-2 text-xs">Book Appointment</button>
       </form>
     </div>
 
-    <div class="bg-white border border-slate-200 rounded-xl p-5">
-      <h2 class="text-base font-bold text-slate-900 mb-3">TPA Document Tracking</h2>
+    <!-- TPA Documents -->
+    <div class="dl-card p-6">
+      <div class="flex items-center gap-2 mb-3">
+        {{ icon('file_text', 'w-4 h-4 text-teal-600') }}
+        <h2 class="text-base font-bold text-slate-900">TPA Document Tracking</h2>
+      </div>
       {% for doc in tpa_docs %}
-      <div class="text-xs border border-slate-200 rounded p-2.5 mb-2">
-        <div class="flex justify-between font-semibold">
-          <span>{{ doc.document_name }}</span>
-          <span class="uppercase text-teal-700">{{ doc.status }}</span>
+      <div class="text-xs border border-slate-200 rounded-xl p-3 mb-2.5 bg-slate-50/50">
+        <div class="flex items-center justify-between gap-2 font-semibold">
+          <span class="text-slate-900">{{ doc.document_name }}</span>
+          {{ status_badge(doc.status) }}
         </div>
-        <div class="text-slate-500 mt-0.5">{{ doc.document_type }} · {{ doc.tpa_provider or 'TPA' }}</div>
-        <form method="post" action="{{ url_for('patients.update_tpa_status', doc_id=doc.id) }}" class="mt-2 flex gap-1">
-          <button name="status" value="pending" class="px-2 py-0.5 rounded border text-[11px]">Pending</button>
-          <button name="status" value="submitted" class="px-2 py-0.5 rounded border text-[11px]">Submitted</button>
-          <button name="status" value="completed" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px]">Completed</button>
+        <div class="text-slate-500 mt-1">{{ doc.document_type }} · {{ doc.tpa_provider or 'TPA' }}</div>
+        <form method="post" action="{{ url_for('patients.update_tpa_status', doc_id=doc.id) }}" class="mt-2.5 flex flex-wrap gap-1.5">
+          <button name="status" value="pending" class="px-2 py-1 rounded-md border border-slate-300 bg-white text-[11px] font-medium hover:bg-slate-50">Pending</button>
+          <button name="status" value="submitted" class="px-2 py-1 rounded-md border border-slate-300 bg-white text-[11px] font-medium hover:bg-slate-50">Submitted</button>
+          <button name="status" value="completed" class="px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">Completed</button>
         </form>
       </div>
       {% else %}
-      <p class="text-xs text-slate-500 mb-3">No TPA documents uploaded.</p>
+      <p class="text-xs text-slate-500 mb-3">No TPA documents uploaded yet.</p>
       {% endfor %}
-      <form method="post" action="{{ url_for('patients.create_tpa_document', patient_id=patient.id) }}" enctype="multipart/form-data" class="space-y-2 text-xs mt-3">
-        <input name="document_name" required placeholder="Document Title (e.g. Pre-Auth)" class="w-full rounded border border-slate-300 px-2.5 py-1.5" />
-        <input name="document_type" placeholder="Document Type" value="Insurance Claim" class="w-full rounded border border-slate-300 px-2.5 py-1.5" />
-        <input name="tpa_provider" placeholder="TPA / Insurer Name" class="w-full rounded border border-slate-300 px-2.5 py-1.5" />
-        <input name="claim_reference" placeholder="Claim Reference #" class="w-full rounded border border-slate-300 px-2.5 py-1.5" />
-        <input type="file" name="tpa_file" class="w-full text-xs" />
-        <button class="w-full py-1.5 rounded bg-slate-900 text-white font-semibold">Upload / Track TPA Doc</button>
+      <form method="post" action="{{ url_for('patients.create_tpa_document', patient_id=patient.id) }}" enctype="multipart/form-data" class="space-y-2.5 text-xs mt-4">
+        <input name="document_name" required placeholder="Document Title (e.g. Pre-Auth)" class="dl-input text-xs" />
+        <input name="document_type" placeholder="Document Type" value="Insurance Claim" class="dl-input text-xs" />
+        <input name="tpa_provider" placeholder="TPA / Insurer Name" class="dl-input text-xs" />
+        <input name="claim_reference" placeholder="Claim Reference #" class="dl-input text-xs" />
+        <input type="file" name="tpa_file" class="w-full text-xs text-slate-600" />
+        <button class="dl-btn dl-btn-secondary w-full py-2 text-xs">Upload / Track TPA Doc</button>
       </form>
     </div>
   </div>

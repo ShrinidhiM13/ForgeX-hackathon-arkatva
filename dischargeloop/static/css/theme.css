@@ -1,0 +1,299 @@
+/* DischargeLoop Design System — Calm, Clinical, Trustworthy Health-Tech Theme */
+
+:root {
+  --bg-canvas: #f8fafc;
+  --bg-subtle: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f8fafc;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-primary: #0d9488;
+  --accent-primary-hover: #0f766e;
+  --accent-soft: #f0fdfa;
+  --accent-soft-border: #99f6e4;
+  --accent-secondary: #0369a1;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --shadow-elevated: 0 10px 30px -10px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+html.dark {
+  --bg-canvas: #0b1120;
+  --bg-subtle: #131c31;
+  --bg-surface: #111827;
+  --bg-surface-muted: #182235;
+  --border-subtle: #1e293b;
+  --border-strong: #334155;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-primary: #14b8a6;
+  --accent-primary-hover: #2dd4bf;
+  --accent-soft: rgba(20, 184, 166, 0.12);
+  --accent-soft-border: rgba(45, 212, 191, 0.28);
+  --accent-secondary: #38bdf8;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 4px 14px rgba(0, 0, 0, 0.22);
+  --shadow-elevated: 0 18px 40px -12px rgba(0, 0, 0, 0.48);
+}
+
+html {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  scroll-behavior: smooth;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Surfaces & Cards */
+.dl-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.dl-card-hover:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-elevated);
+}
+
+.dl-surface-muted {
+  background-color: var(--bg-surface-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Inputs & Interactive Focus Rings (WCAG AA compliant) */
+.dl-input,
+select.dl-input,
+textarea.dl-input {
+  width: 100%;
+  min-height: 2.625rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9375rem;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.dl-input::placeholder {
+  color: var(--text-muted);
+}
+
+.dl-input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.18);
+}
+
+/* Accessible buttons & micro-interactions */
+.dl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.625rem;
+  font-weight: 600;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease, box-shadow 140ms ease;
+  cursor: pointer;
+}
+
+.dl-btn:active {
+  transform: translateY(0.5px);
+}
+
+.dl-btn:focus-visible,
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.dl-btn-primary {
+  background-color: var(--accent-primary);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(13, 148, 136, 0.25);
+}
+
+.dl-btn-primary:hover {
+  background-color: var(--accent-primary-hover);
+}
+
+html.dark .dl-btn-primary {
+  color: #042f2e;
+  font-weight: 700;
+}
+
+.dl-btn-secondary {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+.dl-btn-secondary:hover {
+  background-color: var(--bg-subtle);
+}
+
+/* Subtle dark-mode overrides for existing utility classes inside inner pages */
+html.dark .bg-white {
+  background-color: var(--bg-surface) !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/40,
+html.dark .bg-slate-50\/50 {
+  background-color: var(--bg-surface-muted) !important;
+}
+
+html.dark .bg-slate-100 {
+  background-color: var(--bg-subtle) !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-100 {
+  border-color: var(--border-subtle) !important;
+}
+
+html.dark .border-slate-300 {
+  border-color: var(--border-strong) !important;
+}
+
+html.dark .text-slate-900 {
+  color: var(--text-primary) !important;
+}
+
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: var(--text-secondary) !important;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: var(--text-muted) !important;
+}
+
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-subtle) !important;
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+html.dark select,
+html.dark textarea {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .bg-teal-50,
+html.dark .bg-teal-50\/60,
+html.dark .bg-teal-50\/70 {
+  background-color: rgba(20, 184, 166, 0.16) !important;
+}
+
+html.dark .border-teal-200 {
+  border-color: rgba(45, 212, 191, 0.28) !important;
+}
+
+html.dark .text-teal-800,
+html.dark .text-teal-700 {
+  color: #5eead4 !important;
+}
+
+html.dark .bg-sky-50 {
+  background-color: rgba(56, 189, 248, 0.12) !important;
+}
+
+html.dark .border-sky-200 {
+  border-color: rgba(56, 189, 248, 0.28) !important;
+}
+
+html.dark .text-sky-800,
+html.dark .text-sky-700 {
+  color: #7dd3fc !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/50 {
+  background-color: rgba(245, 158, 11, 0.12) !important;
+}
+
+html.dark .border-amber-200 {
+  border-color: rgba(251, 191, 36, 0.28) !important;
+}
+
+html.dark .text-amber-900,
+html.dark .text-amber-800,
+html.dark .text-amber-700 {
+  color: #fcd34d !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/40 {
+  background-color: rgba(244, 63, 94, 0.12) !important;
+}
+
+html.dark .border-rose-200,
+html.dark .border-rose-300 {
+  border-color: rgba(251, 113, 133, 0.3) !important;
+}
+
+html.dark .text-rose-800,
+html.dark .text-rose-700 {
+  color: #fda4af !important;
+}
+
+html.dark .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html.dark .border-emerald-200 {
+  border-color: rgba(52, 211, 153, 0.28) !important;
+}
+
+html.dark .text-emerald-800,
+html.dark .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+
+/* Smooth Details Accordion */
+details summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] .dl-chevron {
+  transform: rotate(180deg);
+}
+
+.dl-chevron {
+  transition: transform 180ms ease;
+}
+
+/* Scrollbar refinement */
+.dl-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dl-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}

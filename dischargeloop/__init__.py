@@ -68,7 +68,11 @@ def create_app(
 
     @app.before_request
     def _load_user():
-        if request.path.startswith("/webhooks/") or request.path == "/api/health":
+        if (
+            request.path.startswith("/static/")
+            or request.path.startswith("/webhooks/")
+            or request.path == "/api/health"
+        ):
             g.current_user = None
             return
         load_current_user()

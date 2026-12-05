@@ -16,7 +16,12 @@ def index():
     user = getattr(g, "current_user", None) or load_current_user()
     if user:
         return redirect(url_for(ROLE_DASHBOARD_ENDPOINTS.get(user.role, "patients.list_patients")))
-    return redirect(url_for("auth.login"))
+    return render_template("landing.html")
+
+
+@auth_bp.route("/overview")
+def landing():
+    return render_template("landing.html")
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])

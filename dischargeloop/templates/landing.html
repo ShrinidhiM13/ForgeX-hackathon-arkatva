@@ -1,0 +1,512 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% block title %}DischargeLoop · Calm Post-Discharge Follow-Up &amp; Care Coordination{% endblock %}
+
+{% block header %}
+<header class="bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+    <a href="{{ url_for('auth.landing') }}" class="flex items-center gap-2.5 font-bold text-slate-900 text-lg tracking-tight shrink-0">
+      <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-teal-600 text-white shadow-sm">
+        {{ icon('heart_pulse', 'w-5 h-5') }}
+      </span>
+      <span>DischargeLoop</span>
+    </a>
+
+    <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600" aria-label="Landing navigation">
+      <a href="#features" class="hover:text-slate-900 transition">Features</a>
+      <a href="#how-it-works" class="hover:text-slate-900 transition">How it works</a>
+      <a href="#pricing" class="hover:text-slate-900 transition">Pricing</a>
+      <a href="#faq" class="hover:text-slate-900 transition">FAQ</a>
+    </nav>
+
+    <div class="flex items-center gap-3 text-sm shrink-0">
+      <button type="button" data-theme-toggle aria-label="Toggle dark mode" title="Toggle light/dark mode" class="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
+        <span class="dark:hidden">{{ icon('moon', 'w-4 h-4') }}</span>
+        <span class="hidden dark:inline">{{ icon('sun', 'w-4 h-4 text-amber-400') }}</span>
+      </button>
+      {% if current_user %}
+        <a href="{{ url_for('auth.index') }}" class="text-slate-600 hover:text-slate-900 font-medium px-2 py-1.5">Dashboard</a>
+      {% else %}
+        <a href="{{ url_for('auth.login') }}" class="text-slate-600 hover:text-slate-900 font-medium px-2.5 py-1.5 transition">Log in</a>
+      {% endif %}
+      <a href="{{ url_for('auth.login') }}" class="dl-btn dl-btn-primary px-4 py-2 text-sm">
+        <span>Get started</span>
+        {{ icon('arrow_right', 'w-4 h-4') }}
+      </a>
+      <button type="button" id="dl-mobile-menu-btn" aria-label="Open navigation menu" aria-expanded="false" class="md:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100">
+        {{ icon('menu', 'w-5 h-5') }}
+      </button>
+    </div>
+  </div>
+  <div id="dl-mobile-nav" class="hidden md:hidden border-t border-slate-200 bg-white dark:bg-slate-900 px-4 py-3 space-y-1">
+    <a href="#features" class="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100">Features</a>
+    <a href="#how-it-works" class="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100">How it works</a>
+    <a href="#pricing" class="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100">Pricing</a>
+    <a href="#faq" class="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100">FAQ</a>
+    <a href="{{ url_for('auth.login') }}" class="block px-3 py-2 rounded-lg text-sm font-semibold text-teal-700 hover:bg-teal-50">Log in</a>
+  </div>
+</header>
+{% endblock %}
+
+{% block main_wrapper %}
+<main class="flex-1">
+  <!-- 1. HERO SECTION -->
+  <section class="pt-12 pb-16 sm:pt-16 sm:pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+      <div class="lg:col-span-6 space-y-6">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold">
+          {{ icon('shield_check', 'w-3.5 h-3.5') }}
+          <span>PII-Redacted Clinical AI · IST Care Coordination</span>
+        </div>
+
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 tracking-tight leading-[1.15]">
+          Calm, continuous follow-up after every hospital discharge.
+        </h1>
+
+        <p class="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
+          Turn discharge PDFs into physician-approved care plans, run warm Indian-English patient check-in calls, reschedule visits automatically, and surface urgent concerns to nurses in seconds.
+        </p>
+
+        <div class="flex flex-wrap items-center gap-4 pt-1">
+          <a href="{{ url_for('auth.login') }}" class="dl-btn dl-btn-primary px-6 py-3 text-base">
+            <span>Get started</span>
+            {{ icon('arrow_right', 'w-4 h-4') }}
+          </a>
+          <a href="#how-it-works" class="dl-btn dl-btn-secondary px-5 py-3 text-base">
+            <span>How it works</span>
+          </a>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-slate-500">
+          <span class="inline-flex items-center gap-1.5">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Instant interactive demo login</span>
+          <span class="inline-flex items-center gap-1.5">{{ icon('lock', 'w-4 h-4 text-teal-600') }} PII scrubbed before AI inference</span>
+          <span class="inline-flex items-center gap-1.5">{{ icon('clock', 'w-4 h-4 text-sky-600') }} Live IST schedules &amp; call recordings</span>
+        </div>
+      </div>
+
+      <!-- Product Browser UI Mockup beside Hero Copy -->
+      <div class="lg:col-span-6">
+        <div class="dl-card overflow-hidden shadow-lg border border-slate-200 bg-white">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
+            <div class="flex items-center gap-1.5">
+              <span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>
+              <span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>
+              <span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span>
+            </div>
+            <div class="text-[11px] font-medium text-slate-500 bg-white border border-slate-200 rounded-md px-3 py-0.5 tabular-nums">
+              dischargeloop.app · Patient Recovery Timeline
+            </div>
+            <span class="text-[11px] font-semibold text-teal-700">IST</span>
+          </div>
+
+          <div class="p-5 sm:p-6 space-y-4">
+            <!-- Header bar inside app frame -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-slate-900 text-base">Aarav Sharma</span>
+                  <span class="text-xs px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium tabular-nums">MRN-DL-1001</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5">Post-Appendectomy · Discharged 05 Dec 2026</p>
+              </div>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                {{ icon('check_circle', 'w-3.5 h-3.5') }} Care Plan Active
+              </span>
+            </div>
+
+            <!-- Scheduled Care Tasks -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="flex items-center justify-between text-xs mb-1">
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-teal-700">{{ icon('calendar', 'w-3.5 h-3.5') }} Surgical Dressing</span>
+                  <span class="text-emerald-700 font-semibold">Confirmed</span>
+                </div>
+                <div class="text-xs text-slate-600 tabular-nums">07 Dec, 10:30 AM IST · Code DL-4812</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="flex items-center justify-between text-xs mb-1">
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-sky-700">{{ icon('pill', 'w-3.5 h-3.5') }} Lab &amp; Medication Check</span>
+                  <span class="text-amber-700 font-semibold">Scheduled</span>
+                </div>
+                <div class="text-xs text-slate-600 tabular-nums">09 Dec, 09:00 AM IST · Voice Reminder</div>
+              </div>
+            </div>
+
+            <!-- Live Call Transcript Preview -->
+            <div class="p-3.5 rounded-xl border border-slate-200 bg-white">
+              <div class="flex items-center justify-between mb-2">
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                  {{ icon('phone_call', 'w-3.5 h-3.5 text-teal-600') }} Voice Check-In Transcript (en-IN)
+                </span>
+                <span class="text-[11px] text-slate-500 tabular-nums">Audio &amp; Logs Saved</span>
+              </div>
+              <div class="space-y-1.5 text-xs">
+                <div class="p-2 rounded-lg bg-slate-50 text-slate-700">
+                  <strong class="text-teal-700">Agent:</strong> Good morning, calling from DischargeLoop. Are you comfortable confirming your Sunday 10:30 AM IST dressing visit?
+                </div>
+                <div class="p-2.5 rounded-lg bg-teal-50/70 dark:bg-teal-900/40 text-slate-800 dark:text-slate-100 border border-teal-200/70 dark:border-teal-800/60">
+                  <strong class="text-slate-900 dark:text-white">User (Patient):</strong> Yes, Sunday morning works well and I have no fever.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. TRUST STRIP -->
+  <section class="border-y border-slate-200 bg-white dark:bg-slate-900/50 py-8 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-6">
+      <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 text-center lg:text-left">
+        Engineered for clinical safety, privacy &amp; audit clarity
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+        <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
+          {{ icon('shield_check', 'w-4 h-4 text-teal-600') }} Pre-LLM PII Redaction
+        </span>
+        <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
+          {{ icon('lock', 'w-4 h-4 text-teal-600') }} Strict Role-Based Access
+        </span>
+        <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
+          {{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} HIPAA-Aligned Safeguards
+        </span>
+        <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
+          {{ icon('activity', 'w-4 h-4 text-sky-600') }} Verified DB Slot &amp; Retry Rules
+        </span>
+        <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
+          {{ icon('clock', 'w-4 h-4 text-teal-600') }} Full IST Audit Timeline
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. KEY FEATURES (6 TIDY CARDS + 3 ALTERNATING DEEP-DIVE BANDS) -->
+  <section id="features" class="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+    <div class="max-w-2xl mb-12">
+      <p class="text-xs font-semibold uppercase tracking-wider text-teal-700 mb-2">Clinical Automation Platform</p>
+      <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Everything care teams need between discharge and recovery</h2>
+      <p class="text-base text-slate-600 mt-3">Designed to cut manual follow-up phone tag while keeping clinicians firmly in control of every medical decision.</p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-20">
+      {% for feat in [
+        ('phone_call', 'Automated Indian-English Voice Check-Ins', 'Calls patients and caregivers at exact IST windows, capturing audio recordings and clearly separated Agent vs. Patient transcripts.', 'bg-teal-50 text-teal-700'),
+        ('bell', 'Prioritized Nurse Escalations', 'Automatically turns missed calls, symptom concerns, and help requests into concise AI summaries ready for immediate triage.', 'bg-amber-50 text-amber-700'),
+        ('file_text', 'Discharge PDF to Approved Care Plan', 'Reads uploaded PDFs with PyMuPDF and extracts structured medications, lab tests, and dressing tasks pending doctor sign-off.', 'bg-sky-50 text-sky-700'),
+        ('calendar', 'Live Slot Booking & Rescheduling', 'Verifies open clinic, lab, and home sample collection slots in the database before confirming or moving appointments.', 'bg-emerald-50 text-emerald-700'),
+        ('shield_check', 'Automatic PII Redaction Before AI', 'Masks names, phone numbers, emails, addresses, and MRNs using reversible server-only tokens before sending notes to Claude.', 'bg-teal-50 text-teal-700'),
+        ('clipboard_check', 'Unified Timeline & TPA Claim Tracking', 'Combines tasks, appointments, call attempts, and insurance pre-authorization document statuses in one patient chronology.', 'bg-slate-100 text-slate-700')
+      ] %}
+      <div class="dl-card dl-card-hover p-6">
+        <div class="h-11 w-11 rounded-xl {{ feat[3] }} inline-flex items-center justify-center mb-4 border border-slate-200/70">
+          {{ icon(feat[0], 'w-5 h-5') }}
+        </div>
+        <h3 class="text-base font-bold text-slate-900 mb-2">{{ feat[1] }}</h3>
+        <p class="text-sm text-slate-600 leading-relaxed">{{ feat[2] }}</p>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Alternating Feature Bands -->
+    <div class="space-y-20">
+      <!-- Band 1: Photo Left + Text Right -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div class="lg:col-span-6 relative">
+          <div class="overflow-hidden rounded-2xl border border-slate-200 shadow-md bg-white">
+            <img src="{{ url_for('static', filename='images/patient-home-call.webp') }}" alt="Older patient recovering comfortably at home answering a DischargeLoop follow-up phone call" loading="lazy" width="1040" height="780" class="w-full h-auto object-cover" />
+          </div>
+          <!-- Floating Crisp Phone UI Card -->
+          <div class="hidden sm:block sm:absolute -bottom-5 right-5 w-72 dl-card p-3.5 shadow-lg border border-slate-200">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <span class="font-semibold text-slate-900 inline-flex items-center gap-1.5">{{ icon('volume_2', 'w-3.5 h-3.5 text-teal-600') }} Natural en-IN Voice</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-[11px]">Confirmed</span>
+            </div>
+            <p class="text-[11px] text-slate-600 leading-snug">Rescheduled lab test to <strong class="text-slate-900">10 Dec, 11:00 AM IST</strong> via DB check. Ref: <span class="font-mono">DL-8841</span>.</p>
+          </div>
+        </div>
+        <div class="lg:col-span-6 space-y-4">
+          <span class="text-xs font-semibold uppercase tracking-wider text-teal-700">Voice Agent &amp; Transcripts</span>
+          <h3 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Warm calls patients actually answer, backed by exact logs</h3>
+          <p class="text-base text-slate-600 leading-relaxed">
+            Every outbound reminder speaks clear, polite Indian English, asks patients to pause briefly while database rules check open clinic or home-collection slots, and saves the full audio recording plus labeled User/Agent transcripts.
+          </p>
+          <ul class="space-y-2.5 text-sm text-slate-700 pt-1">
+            <li class="flex items-center gap-2.5">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Configurable auto-retries across unanswered windows</li>
+            <li class="flex items-center gap-2.5">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Prevents duplicate same-slot bookings cleanly</li>
+            <li class="flex items-center gap-2.5">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Caregiver fallback dialing when preferred</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Band 2: Text Left + Team Photo Right -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div class="lg:col-span-6 order-2 lg:order-1 space-y-4">
+          <span class="text-xs font-semibold uppercase tracking-wider text-teal-700">Clinical Control &amp; Triage</span>
+          <h3 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Urgent problems surface first. Routine adherence runs quietly.</h3>
+          <p class="text-base text-slate-600 leading-relaxed">
+            Doctors review and approve every AI-extracted discharge plan before a single call goes out. When calls fail repeatedly or a patient mentions pain or requests help, nurses receive a clean summary and clear next step—without sifting through raw PDFs.
+          </p>
+          <ul class="space-y-2.5 text-sm text-slate-700 pt-1">
+            <li class="flex items-center gap-2.5">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Dedicated Doctor, Nurse, and Hospital Admin views</li>
+            <li class="flex items-center gap-2.5">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Redis-accelerated dashboards loading in ~300–600 ms</li>
+            <li class="flex items-center gap-2.5">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Integrated TPA insurance pre-auth &amp; claim document status</li>
+          </ul>
+        </div>
+        <div class="lg:col-span-6 order-1 lg:order-2">
+          <div class="overflow-hidden rounded-2xl border border-slate-200 shadow-md bg-white">
+            <img src="{{ url_for('static', filename='images/hero-care-team.webp') }}" alt="Nurse and physician reviewing a patient discharge recovery plan together on a digital tablet" loading="lazy" width="1280" height="800" class="w-full h-auto object-cover" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. HOW IT WORKS (3 NUMBERED STEPS) -->
+  <section id="how-it-works" class="py-16 sm:py-20 bg-white dark:bg-slate-900/50 border-y border-slate-200 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-7xl mx-auto">
+      <div class="text-center max-w-2xl mx-auto mb-12">
+        <p class="text-xs font-semibold uppercase tracking-wider text-teal-700 mb-2">Simple 3-Step Workflow</p>
+        <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">From hospital discharge desk to home recovery</h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {% for step in [
+          ('01', 'upload', 'Ingest & Redact Summary', 'Upload the discharge PDF or enter clinical notes. Sensitive PII is redacted before Claude extracts structured medications and visit tasks.'),
+          ('02', 'stethoscope', 'Approve Plan & Slots', 'The attending doctor reviews tasks and approves schedules in IST. Approved tasks immediately queue verified follow-up windows.'),
+          ('03', 'phone_call', 'Automate Calls & Escalate', 'Patients receive calm English voice check-ins. Confirmed or rescheduled visits update the DB live; missed calls escalate to nurses.')
+        ] %}
+        <div class="dl-card p-6 relative">
+          <div class="flex items-center justify-between mb-4">
+            <span class="h-11 w-11 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 inline-flex items-center justify-center">
+              {{ icon(step[1], 'w-5 h-5') }}
+            </span>
+            <span class="text-2xl font-bold text-slate-300 tabular-nums">{{ step[0] }}</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900 mb-2">{{ step[2] }}</h3>
+          <p class="text-sm text-slate-600 leading-relaxed">{{ step[3] }}</p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. BENEFITS BY AUDIENCE -->
+  <section class="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+    <div class="max-w-2xl mb-10">
+      <p class="text-xs font-semibold uppercase tracking-wider text-teal-700 mb-2">Tailored By Role</p>
+      <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Clarity for every stakeholder in recovery care</h2>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div class="dl-card p-6">
+        <div class="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full mb-4">
+          {{ icon('users', 'w-3.5 h-3.5') }} Patients &amp; Caregivers
+        </div>
+        <h3 class="text-lg font-bold text-slate-900 mb-2">Less confusion, fewer missed visits</h3>
+        <p class="text-sm text-slate-600 leading-relaxed">Clear voice reminders at thoughtful IST hours with effortless appointment rescheduling over a simple phone conversation—no app login needed by seniors.</p>
+      </div>
+      <div class="dl-card p-6">
+        <div class="inline-flex items-center gap-2 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-full mb-4">
+          {{ icon('stethoscope', 'w-3.5 h-3.5') }} Doctors &amp; Nursing Teams
+        </div>
+        <h3 class="text-lg font-bold text-slate-900 mb-2">Hours saved on post-op follow-up</h3>
+        <p class="text-sm text-slate-600 leading-relaxed">PDF summaries convert cleanly into editable checklists, while nurses inspect recorded transcripts, call attempts, and AI-prioritized escalations in one place.</p>
+      </div>
+      <div class="dl-card p-6">
+        <div class="inline-flex items-center gap-2 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-full mb-4">
+          {{ icon('building', 'w-3.5 h-3.5') }} Hospital Admin &amp; Operations
+        </div>
+        <h3 class="text-lg font-bold text-slate-900 mb-2">Full auditability &amp; slot efficiency</h3>
+        <p class="text-sm text-slate-600 leading-relaxed">Configure retry limits, manage staff permissions, publish clinic/home-collection slots, and track TPA claim documentation end-to-end.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. SOCIAL PROOF -->
+  <section class="py-16 sm:py-20 bg-white dark:bg-slate-900/50 border-y border-slate-200 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-7xl mx-auto">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-teal-700 mb-2">Designed With Care Teams</p>
+          <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Built around real hospital workflows</h2>
+        </div>
+        <div class="text-sm text-slate-600">Representative clinical workflow feedback across surgery, nursing, and OPD operations</div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {% for quote in [
+          ('testimonial-nurse.webp', 'Meenakshi Iyer, RN', 'Chief Nursing Officer · Post-Op Care', 'Instead of dialing thirty discharged patients every morning, my team reviews five clean escalation cards with full transcripts and audio ready.', 'Reduced manual check-in calls by 74%'),
+          ('testimonial-doctor.webp', 'Dr. Rajiv Kulkarni, MS', 'Senior Surgical Director', 'Uploading a discharge PDF takes seconds and PII never leaves redacted safely. I approve meds and follow-ups cleanly before scheduling starts.', 'Under 90s from PDF upload to approved plan'),
+          ('testimonial-admin.webp', 'Ananya Deshmukh', 'Hospital Operations Lead', 'Having doctor slots, home lab collections, TPA pre-auth statuses, and call retry policies synchronized in IST eliminated scheduling mix-ups.', 'Zero double-booked OPD slots across wings')
+        ] %}
+        <div class="dl-card p-6 flex flex-col justify-between gap-5">
+          <div class="space-y-4">
+            <div class="flex items-center gap-3.5">
+              <img src="{{ url_for('static', filename='images/' + quote[0]) }}" alt="{{ quote[1] }}" loading="lazy" width="320" height="320" class="h-12 w-12 rounded-full object-cover border border-slate-200" />
+              <div>
+                <div class="font-bold text-sm text-slate-900">{{ quote[1] }}</div>
+                <div class="text-xs text-slate-500">{{ quote[2] }}</div>
+              </div>
+            </div>
+            <p class="text-sm text-slate-600 leading-relaxed">“{{ quote[3] }}”</p>
+          </div>
+          <div class="pt-3 border-t border-slate-100 text-xs font-semibold text-teal-700 inline-flex items-center gap-1.5">
+            {{ icon('check_circle', 'w-3.5 h-3.5') }}
+            <span>{{ quote[4] }}</span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. PRICING -->
+  <section id="pricing" class="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+    <div class="text-center max-w-2xl mx-auto mb-12">
+      <p class="text-xs font-semibold uppercase tracking-wider text-teal-700 mb-2">Transparent Plans</p>
+      <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Start in sandbox mode, scale across every ward</h2>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+      <!-- Tier 1 -->
+      <div class="dl-card p-7 flex flex-col justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Clinic Sandbox</h3>
+          <p class="text-sm text-slate-500 mt-1">Explore the complete DischargeLoop clinical portal and voice workflows.</p>
+          <div class="mt-5 mb-6"><span class="text-3xl font-bold text-slate-900">Free</span> <span class="text-sm text-slate-500">/ interactive demo</span></div>
+          <ul class="space-y-3 text-sm text-slate-600">
+            <li class="flex items-center gap-2">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Instant Admin, Doctor &amp; Nurse access</li>
+            <li class="flex items-center gap-2">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} PyMuPDF discharge PDF AI extraction</li>
+            <li class="flex items-center gap-2">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} IST patient timeline &amp; TPA tracking</li>
+          </ul>
+        </div>
+        <a href="{{ url_for('auth.login') }}" class="dl-btn dl-btn-secondary w-full py-2.5 mt-8 text-sm">Launch Demo Workspace</a>
+      </div>
+
+      <!-- Tier 2 (Highlighted Recommended Plan) -->
+      <div class="dl-card p-7 border-2 border-teal-600 relative flex flex-col justify-between shadow-md">
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-slate-900">Hospital Care</h3>
+            <span class="px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold">Recommended</span>
+          </div>
+          <p class="text-sm text-slate-500 mt-1">End-to-end automated voice follow-up for surgical &amp; medical wards.</p>
+          <div class="mt-5 mb-6"><span class="text-3xl font-bold text-slate-900">₹24,000</span> <span class="text-sm text-slate-500">/ hospital / month</span></div>
+          <ul class="space-y-3 text-sm text-slate-600">
+            <li class="flex items-center gap-2">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Indian-English outbound voice calls (en-IN)</li>
+            <li class="flex items-center gap-2">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Automated DB slot booking &amp; rescheduling</li>
+            <li class="flex items-center gap-2">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Configurable call retry &amp; nurse escalation rules</li>
+            <li class="flex items-center gap-2">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Audio recordings &amp; Agent/User transcripts</li>
+          </ul>
+        </div>
+        <a href="{{ url_for('auth.login') }}" class="dl-btn dl-btn-primary w-full py-2.5 mt-8 text-sm">Get started with Hospital Care</a>
+      </div>
+
+      <!-- Tier 3 -->
+      <div class="dl-card p-7 flex flex-col justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Multi-Center Network</h3>
+          <p class="text-sm text-slate-500 mt-1">Dedicated infrastructure for regional hospital groups &amp; TPA networks.</p>
+          <div class="mt-5 mb-6"><span class="text-3xl font-bold text-slate-900">Custom</span> <span class="text-sm text-slate-500">/ multi-site</span></div>
+          <ul class="space-y-3 text-sm text-slate-600">
+            <li class="flex items-center gap-2">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Dedicated SIP trunks &amp; regional databases</li>
+            <li class="flex items-center gap-2">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Custom HIS / HL7 / FHIR connectors</li>
+            <li class="flex items-center gap-2">{{ icon('check_circle', 'w-4 h-4 text-emerald-600') }} Isolated Redis ACL clusters &amp; BAA support</li>
+          </ul>
+        </div>
+        <a href="{{ url_for('auth.login') }}" class="dl-btn dl-btn-secondary w-full py-2.5 mt-8 text-sm">Explore Platform Live</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. FAQ (COLLAPSIBLE QUESTIONS) -->
+  <section id="faq" class="py-16 sm:py-20 bg-white dark:bg-slate-900/50 border-t border-slate-200 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-3xl mx-auto">
+      <div class="text-center mb-10">
+        <p class="text-xs font-semibold uppercase tracking-wider text-teal-700 mb-2">Common Questions</p>
+        <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Privacy, clinical accuracy &amp; setup</h2>
+      </div>
+
+      <div class="space-y-3">
+        {% for qa in [
+          ('How is patient PII protected before AI processing?', 'DischargeLoop runs a dedicated PII redaction layer before sending clinical text or transcripts to any LLM. Names, phone numbers, email addresses, home addresses, and MRNs are replaced with temporary server-side tokens stored under TTL-bounded Redis keys.'),
+          ('Can a voice call book or change an appointment without checking rules?', 'No. All appointment bookings and reschedules execute through verified server database transactions that check open slot capacity and block duplicate same-slot bookings per patient before confirming.'),
+          ('Do patients need to download an app?', 'No. Follow-up check-ins happen over a standard voice phone call in clear Indian English (en-IN), making it accessible for elderly patients and family caregivers.'),
+          ('What happens if a patient misses a call or asks for a human?', 'Unanswered calls are automatically retried using hospital-configured intervals and retry limits. If max attempts exhaust—or the patient mentions symptoms or requests help—a high-priority escalation card with an AI summary is queued for the assigned nurse.'),
+          ('Are all schedules and call logs aligned to Indian Standard Time?', 'Yes. Dashboards, discharge tasks, clinic/home collection slots, call scripts, recording transcripts, and event logs render consistently in Asia/Kolkata (IST) while storing clean UTC timestamps internally.'),
+          ('How quickly can our team try the full workflow?', 'Click “Get started” to open the sign-in screen and use one-click demo access for Hospital Admin, Doctor, or Nurse roles right away.')
+        ] %}
+        <details class="dl-card p-5 group">
+          <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-sm sm:text-base text-slate-900">
+            <span>{{ qa[0] }}</span>
+            <span class="dl-chevron text-slate-500">{{ icon('chevron_down', 'w-4 h-4') }}</span>
+          </summary>
+          <p class="mt-3 text-sm text-slate-600 leading-relaxed">{{ qa[1] }}</p>
+        </details>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. FINAL CTA BAND -->
+  <section class="py-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto">
+    <div class="dl-card p-8 sm:p-12 text-center bg-teal-50/70 dark:bg-teal-950/30 border-teal-200 dark:border-teal-800">
+      <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Make post-discharge follow-up calm and reliable today</h2>
+      <p class="text-base text-slate-600 mt-3 max-w-xl mx-auto">Explore the live Admin, Doctor, and Nurse workspaces with pre-loaded care timelines, PDF extraction, and voice call logs.</p>
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-4">
+        <a href="{{ url_for('auth.login') }}" class="dl-btn dl-btn-primary px-6 py-3 text-base">
+          <span>Get started in the workspace</span>
+          {{ icon('arrow_right', 'w-4 h-4') }}
+        </a>
+      </div>
+      <p class="text-xs text-slate-500 mt-4">No setup required for demo · PII-redacted architecture · Role-based access control</p>
+    </div>
+  </section>
+</main>
+{% endblock %}
+
+{% block footer %}
+<footer class="bg-white dark:bg-slate-900 border-t border-slate-200 px-4 sm:px-6 lg:px-8 py-12">
+  <div class="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-5 gap-8 text-sm">
+    <div class="col-span-2">
+      <div class="flex items-center gap-2 font-bold text-slate-900 text-base">
+        <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">{{ icon('heart_pulse', 'w-4 h-4') }}</span>
+        <span>DischargeLoop</span>
+      </div>
+      <p class="text-xs text-slate-500 mt-3 max-w-xs leading-relaxed">Automated post-discharge care coordination, Indian-English patient voice check-ins, and nurse escalation workflows.</p>
+      <p class="text-xs text-slate-500 mt-3">Contact: <a href="mailto:care@dischargeloop.health" class="text-teal-700 hover:underline">care@dischargeloop.health</a></p>
+    </div>
+    <div>
+      <div class="font-semibold text-slate-900 mb-3 text-xs uppercase tracking-wider">Product</div>
+      <ul class="space-y-2 text-xs text-slate-600">
+        <li><a href="#features" class="hover:text-slate-900">Key Features</a></li>
+        <li><a href="#how-it-works" class="hover:text-slate-900">How It Works</a></li>
+        <li><a href="#pricing" class="hover:text-slate-900">Pricing</a></li>
+        <li><a href="{{ url_for('auth.login') }}" class="hover:text-slate-900">Sign In</a></li>
+      </ul>
+    </div>
+    <div>
+      <div class="font-semibold text-slate-900 mb-3 text-xs uppercase tracking-wider">Workflows</div>
+      <ul class="space-y-2 text-xs text-slate-600">
+        <li><a href="{{ url_for('auth.login') }}" class="hover:text-slate-900">Doctor Discharge AI</a></li>
+        <li><a href="{{ url_for('auth.login') }}" class="hover:text-slate-900">Nurse Escalation Queue</a></li>
+        <li><a href="{{ url_for('auth.login') }}" class="hover:text-slate-900">Voice Call Transcripts</a></li>
+        <li><a href="{{ url_for('auth.login') }}" class="hover:text-slate-900">TPA Claim Tracking</a></li>
+      </ul>
+    </div>
+    <div>
+      <div class="font-semibold text-slate-900 mb-3 text-xs uppercase tracking-wider">Trust &amp; Legal</div>
+      <ul class="space-y-2 text-xs text-slate-600">
+        <li><a href="#faq" class="hover:text-slate-900">PII Redaction Policy</a></li>
+        <li><a href="#faq" class="hover:text-slate-900">Role-Based Security</a></li>
+        <li><a href="#faq" class="hover:text-slate-900">IST Audit Logging</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="max-w-7xl mx-auto pt-8 mt-8 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+    <span>&copy; 2026 DischargeLoop Health Systems. All rights reserved.</span>
+    <span class="inline-flex items-center gap-1.5">{{ icon('shield_check', 'w-4 h-4 text-teal-600') }} Clinical Privacy First</span>
+  </div>
+</footer>
+{% endblock %}

@@ -1,11 +1,16 @@
 {% extends "base.html" %}
+{% from "components/icons.html" import icon %}
 {% block title %}Error {{ code }}{% endblock %}
 {% block content %}
-<div class="max-w-lg mx-auto mt-16 bg-white border border-slate-200 rounded-xl p-8 text-center">
-  <div class="text-4xl font-bold text-slate-900">{{ code }}</div>
-  <p class="text-slate-600 mt-2 text-sm">{{ message }}</p>
-  <a href="{{ url_for('auth.index') }}" class="inline-block mt-6 px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700">
-    Return to Dashboard
+<div class="max-w-lg mx-auto mt-16 dl-card p-8 sm:p-10 text-center">
+  <div class="mx-auto h-12 w-12 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 inline-flex items-center justify-center mb-4">
+    {{ icon('alert_triangle', 'w-6 h-6') }}
+  </div>
+  <div class="text-3xl font-bold text-slate-900 tabular-nums">{{ code }}</div>
+  <p class="text-slate-600 mt-2 text-sm leading-relaxed">{{ message }}</p>
+  <a href="{{ url_for('auth.index') }}" class="dl-btn dl-btn-primary mt-6 px-5 py-2.5 text-sm">
+    {{ icon('arrow_right', 'w-4 h-4') }}
+    <span>Return to Workspace</span>
   </a>
 </div>
 {% endblock %}

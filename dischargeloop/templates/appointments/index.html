@@ -1,67 +1,100 @@
 {% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+{% from "components/status_badge.html" import status_badge %}
 {% block title %}Appointments{% endblock %}
 {% block content %}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Appointments &amp; Slot Availability (IST)</h1>
+  <p class="text-sm text-slate-600 mt-1">Verify open doctor, lab, dressing, and home-sample collection slots with duplicate-booking protection.</p>
+</div>
+
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-  <div class="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5">
-    <h1 class="text-xl font-bold text-slate-900 mb-4">Appointments ({{ appointments|length }})</h1>
+  <div class="lg:col-span-2 dl-card p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-base font-bold text-slate-900">Appointments ({{ appointments|length }})</h2>
+      <span class="text-xs text-slate-500">All slots displayed in IST</span>
+    </div>
+    {% if appointments %}
     <div class="space-y-3 text-sm">
       {% for a in appointments %}
-      <div class="border border-slate-200 rounded-lg p-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/40">
+        <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <div class="font-bold text-slate-900">{{ a.patient.full_name }} · {{ a.appointment_type.replace('_', ' ')|title }}</div>
-            <div class="text-xs text-slate-600">{{ a.scheduled_start|ist }} · {{ a.location }} · Code: <span class="font-mono font-semibold">{{ a.confirmation_code }}</span></div>
+            <div class="font-bold text-slate-900">
+              <a href="{{ url_for('patients.patient_detail', patient_id=a.patient_id) }}" class="hover:text-teal-700 hover:underline">{{ a.patient.full_name }}</a>
+              · {{ a.appointment_type.replace('_', ' ')|title }}
+            </div>
+            <div class="text-xs text-slate-600 mt-1 tabular-nums">
+              {{ a.scheduled_start|ist }} · {{ a.location }} · Code: <span class="font-mono font-semibold text-slate-900">{{ a.confirmation_code }}</span>
+              <span class="text-slate-400">({{ a.booking_source }})</span>
+            </div>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100">{{ a.status }} ({{ a.booking_source }})</span>
+          {{ status_badge(a.status) }}
         </div>
         {% if a.status not in ('cancelled', 'completed') %}
-        <div class="mt-3 flex flex-wrap gap-2 text-xs">
-          <form method="post" action="{{ url_for('patients.reschedule_appointment_view', appointment_id=a.id) }}" class="flex gap-2">
+        <div class="mt-3.5 pt-3 border-t border-slate-200/80 flex flex-wrap items-center gap-2 text-xs">
+          <form method="post" action="{{ url_for('patients.reschedule_appointment_view', appointment_id=a.id) }}" class="flex flex-wrap items-center gap-2 flex-1">
             {% if slots %}
-            <select name="new_slot_id" class="rounded border border-slate-300 px-2 py-1">
+            <select name="new_slot_id" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white text-xs">
               {% for s in slots %}<option value="{{ s.id }}">{{ s.slot_type }} · {{ s.slot_start|ist_short }}</option>{% endfor %}
             </select>
             {% else %}
-            <input type="datetime-local" name="new_start" class="rounded border border-slate-300 px-2 py-1" required />
+            <input type="datetime-local" name="new_start" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white text-xs" required />
             {% endif %}
-            <button class="px-2.5 py-1 rounded bg-teal-600 text-white font-medium">Reschedule</button>
+            <button class="dl-btn dl-btn-primary px-3 py-1.5 text-xs">Reschedule</button>
           </form>
-          <form method="post" action="{{ url_for('patients.cancel_appointment_view', appointment_id=a.id) }}">
-            <button class="px-2.5 py-1 rounded border border-rose-300 text-rose-700 hover:bg-rose-50">Cancel</button>
+          <form method="post" action="{{ url_for('patients.cancel_appointment_view', appointment_id=a.id) }}" onsubmit="return confirm('Cancel this appointment ({{ a.confirmation_code }})?');">
+            <button class="px-3 py-1.5 rounded-lg border border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold text-xs transition">Cancel</button>
           </form>
         </div>
         {% endif %}
       </div>
-      {% else %}
-      <p class="text-slate-500">No appointments booked yet.</p>
       {% endfor %}
     </div>
+    {% else %}
+    <div class="p-8 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">No appointments booked yet.</div>
+    {% endif %}
   </div>
 
-  <div class="bg-white border border-slate-200 rounded-xl p-5">
-    <h2 class="text-base font-bold text-slate-900 mb-3">Book Appointment (IST)</h2>
-    <form method="post" data-wait-msg="Validating slot availability and booking appointment, please wait..." class="space-y-3 text-sm">
-      <select name="patient_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
-        {% for p in patients %}<option value="{{ p.id }}">{{ p.full_name }} ({{ p.mrn }})</option>{% endfor %}
-      </select>
-      <select name="appointment_type" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-        <option value="doctor">Doctor Appointment</option>
-        <option value="lab_test">Lab Test Appointment</option>
-        <option value="dressing">Dressing Appointment</option>
-        <option value="home_sample_collection">Home Sample Collection</option>
-      </select>
+  <div class="dl-card p-6 h-fit">
+    <div class="flex items-center gap-2.5 mb-4">
+      <span class="h-8 w-8 rounded-lg bg-teal-50 text-teal-700 inline-flex items-center justify-center">{{ icon('calendar', 'w-4 h-4') }}</span>
+      <h2 class="text-base font-bold text-slate-900">Book Appointment (IST)</h2>
+    </div>
+    <form method="post" data-wait-msg="Validating slot availability and booking appointment, please wait..." class="space-y-3.5 text-sm">
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Patient *</label>
+        <select name="patient_id" required class="dl-input">
+          {% for p in patients %}<option value="{{ p.id }}">{{ p.full_name }} ({{ p.mrn }})</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Visit Type *</label>
+        <select name="appointment_type" class="dl-input">
+          <option value="doctor">Doctor Appointment</option>
+          <option value="lab_test">Lab Test Appointment</option>
+          <option value="dressing">Dressing Appointment</option>
+          <option value="home_sample_collection">Home Sample Collection</option>
+        </select>
+      </div>
       {% if slots %}
-      <select name="slot_id" class="w-full rounded-lg border border-slate-300 px-3 py-2">
-        <option value="">Pick an available slot (IST) or enter custom time</option>
-        {% for s in slots %}<option value="{{ s.id }}">{{ s.slot_type }} · {{ s.slot_start|ist }} · {{ s.provider_name }}</option>{% endfor %}
-      </select>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Available Slot</label>
+        <select name="slot_id" class="dl-input">
+          <option value="">Pick an available slot (IST) or enter custom time</option>
+          {% for s in slots %}<option value="{{ s.id }}">{{ s.slot_type }} · {{ s.slot_start|ist }} · {{ s.provider_name }}</option>{% endfor %}
+        </select>
+      </div>
       {% endif %}
       <div>
         <label class="block text-xs font-medium text-slate-600 mb-1">Custom Date &amp; Time (IST)</label>
-        <input type="datetime-local" name="scheduled_start" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+        <input type="datetime-local" name="scheduled_start" class="dl-input" />
       </div>
-      <input name="notes" placeholder="Notes" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
-      <button type="submit" class="w-full py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold">Confirm Booking</button>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Notes</label>
+        <input name="notes" placeholder="Optional visit notes" class="dl-input" />
+      </div>
+      <button type="submit" class="dl-btn dl-btn-primary w-full py-2.5 text-sm">Confirm Booking</button>
     </form>
   </div>
 </div>

@@ -110,3 +110,37 @@ def test_doctor_pdf_upload_approval_and_dashboards(test_context):
     assert r_call_api.status_code == 200
     assert r_call_api.get_json()["to_number"] == "+916364749168"
     assert test_context["koala"].calls[-1]["phone_numbers"] == ["+916364749168"]
+
+
+def test_landing_page_and_static_assets(test_context):
+    client = test_context["client"]
+
+    # Unauthenticated visitor sees polished landing page at / and /overview
+    for path in ("/", "/overview"):
+        resp = client.get(path)
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert "DischargeLoop" in html
+        assert 'id="features"' in html
+        assert 'id="how-it-works"' in html
+        assert 'id="pricing"' in html
+        assert 'id="faq"' in html
+        assert "Get started" in html
+        assert "Log in" in html
+        assert "data-theme-toggle" in html
+        assert "hero-care-team.webp" in html
+        assert "patient-home-call.webp" in html
+
+    # Static theme CSS and generated editorial WebP assets resolve with 200
+    assert client.get("/static/css/theme.css").status_code == 200
+    for img in (
+        "hero-care-team.webp",
+        "patient-home-call.webp",
+        "testimonial-nurse.webp",
+        "testimonial-doctor.webp",
+        "testimonial-admin.webp",
+    ):
+        r_img = client.get(f"/static/images/{img}")
+        assert r_img.status_code == 200
+        assert len(r_img.data) > 1000
+
