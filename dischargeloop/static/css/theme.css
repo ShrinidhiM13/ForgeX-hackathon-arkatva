@@ -110,6 +110,7 @@ textarea.dl-input {
   gap: 0.5rem;
   border-radius: 0.625rem;
   font-weight: 600;
+  white-space: nowrap;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease, box-shadow 140ms ease;
   cursor: pointer;
 }
