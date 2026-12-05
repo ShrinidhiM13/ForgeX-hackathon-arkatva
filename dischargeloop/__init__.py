@@ -10,6 +10,7 @@ from flask import Flask, g, render_template, request
 
 from dischargeloop.config import Settings, load_settings
 from dischargeloop.db import DatabaseManager
+from dischargeloop.navigation import build_navigation_for_user, user_initials
 from dischargeloop.routes import register_blueprints
 from dischargeloop.security import load_current_user
 from dischargeloop.timezone import format_ist, format_ist_date, format_ist_short, now_ist
@@ -92,7 +93,13 @@ def create_app(
 
     @app.context_processor
     def _inject_globals():
-        return {"current_user": getattr(g, "current_user", None), "now_ist_str": format_ist(now_ist())}
+        user = getattr(g, "current_user", None)
+        return {
+            "current_user": user,
+            "current_user_initials": user_initials(getattr(user, "full_name", None)) if user else "",
+            "navigation_sections": build_navigation_for_user(user, request.endpoint),
+            "now_ist_str": format_ist(now_ist()),
+        }
 
     @app.teardown_appcontext
     def _cleanup_session(_exc=None):

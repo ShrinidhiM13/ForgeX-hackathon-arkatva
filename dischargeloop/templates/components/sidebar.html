@@ -1,0 +1,164 @@
+{% from "components/nav_icons.html" import nav_icon %}
+
+<!-- Mobile off-canvas backdrop -->
+<div
+  id="sidebar-backdrop"
+  class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px] opacity-0 pointer-events-none transition-opacity duration-200 md:hidden"
+  aria-hidden="true"
+></div>
+
+<!-- Enterprise collapsible sidebar -->
+<aside
+  id="app-sidebar"
+  data-mobile-open="false"
+  aria-label="Sidebar navigation"
+  class="fixed inset-y-0 left-0 z-50 w-72 -translate-x-full md:translate-x-0 md:sticky md:top-0 md:h-screen md:w-64 shrink-0 bg-white border-r border-slate-200 flex flex-col select-none"
+>
+  <!-- Brand header + desktop/tablet collapse toggle + mobile drawer close -->
+  <div class="sb-header h-16 px-4 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
+    <a
+      href="{{ url_for('auth.index') }}"
+      class="sb-brand-link flex items-center gap-2.5 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+      data-sb-tooltip="DischargeLoop · Post-Discharge Care"
+    >
+      <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-600 text-white text-sm font-bold tracking-tight">
+        DL
+      </span>
+      <span class="sb-brand-text min-w-0 flex flex-col leading-tight transition-opacity duration-150">
+        <span class="font-bold text-slate-900 text-[15px] tracking-tight truncate">DischargeLoop</span>
+        <span class="text-[11px] font-medium text-slate-500 truncate">Post-Discharge Care</span>
+      </span>
+    </a>
+
+    <!-- Desktop / Tablet collapse toggle -->
+    <button
+      id="sidebar-collapse-btn"
+      type="button"
+      class="hidden md:inline-flex items-center justify-center h-8 w-8 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 shrink-0"
+      aria-label="Collapse sidebar"
+      aria-expanded="true"
+      aria-controls="app-sidebar"
+      data-sb-tooltip="Expand sidebar"
+    >
+      <span class="sb-icon-collapse">{{ nav_icon('panel_left_close', 'h-[18px] w-[18px]') }}</span>
+      <span class="sb-icon-expand hidden">{{ nav_icon('panel_left_open', 'h-[18px] w-[18px]') }}</span>
+    </button>
+
+    <!-- Mobile close button -->
+    <button
+      id="mobile-sidebar-close"
+      type="button"
+      class="md:hidden inline-flex items-center justify-center h-8 w-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 shrink-0"
+      aria-label="Close navigation menu"
+    >
+      {{ nav_icon('x_mark', 'h-5 w-5') }}
+    </button>
+  </div>
+
+  <!-- Primary Navigation Sections -->
+  <nav aria-label="Primary navigation" class="flex-1 overflow-y-auto overflow-x-hidden py-4 px-2.5 space-y-5">
+    {% for section in navigation_sections %}
+    <div class="sb-section-group space-y-1" role="group" aria-labelledby="nav-section-{{ section.key }}">
+      <!-- Expanded section label / Collapsed subtle separator -->
+      <div class="sb-section-header px-2.5 h-5 flex items-center gap-2">
+        <span class="sb-section-dot h-1.5 w-1.5 rounded-full shrink-0 {{ section.style.dot }}" aria-hidden="true"></span>
+        <span
+          id="nav-section-{{ section.key }}"
+          class="sb-section-label text-[11px] font-semibold uppercase tracking-wider {{ section.style.section_text }} truncate"
+        >
+          {{ section.label }}
+        </span>
+        <span class="sb-section-divider hidden w-full h-px bg-slate-200/80" aria-hidden="true"></span>
+      </div>
+
+      <ul class="space-y-0.5">
+        {% for item in section['items'] %}
+        <li>
+          <a
+            href="{{ item.href }}"
+            data-nav-link="true"
+            data-sb-tooltip="{{ item.label }}"
+            {% if item.is_active %}aria-current="page"{% endif %}
+            class="sb-nav-link relative group flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-1 {% if item.is_active %}{{ section.style.active_classes }}{% else %}text-slate-600 font-medium hover:bg-slate-100/80 hover:text-slate-900{% endif %}"
+          >
+            {% if item.is_active %}
+            <span
+              class="sb-active-bar absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full {{ section.style.active_bar }}"
+              aria-hidden="true"
+            ></span>
+            {% endif %}
+            <span class="shrink-0 transition-colors duration-150 {% if item.is_active %}{{ section.style.active_icon }}{% else %}text-slate-400 group-hover:text-slate-600{% endif %}">
+              {{ nav_icon(item.icon, 'h-[18px] w-[18px]') }}
+            </span>
+            <span class="sb-label min-w-0 flex-1 truncate">{{ item.label }}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </nav>
+
+  <!-- Bottom Utility, User Profile & Sign Out -->
+  <div class="sb-footer border-t border-slate-200/80 p-2.5 space-y-2 shrink-0 bg-slate-50/60">
+    {% if now_ist_str %}
+    <div
+      class="sb-ist-row flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80 text-slate-600"
+      title="All dates &amp; schedules in Indian Standard Time (UTC+05:30)"
+      data-sb-tooltip="IST · {{ now_ist_str }}"
+    >
+      <span class="text-slate-400 shrink-0">{{ nav_icon('clock', 'h-4 w-4') }}</span>
+      <span class="sb-label text-[11px] font-mono text-slate-700 truncate">IST · {{ now_ist_str }}</span>
+    </div>
+    {% endif %}
+
+    <!-- User Identity Card -->
+    <div
+      class="sb-account-card flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-white border border-slate-200/80"
+      data-sb-tooltip="{{ current_user.full_name }} ({{ current_user.role|title }})"
+    >
+      <span
+        class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold uppercase"
+        aria-hidden="true"
+      >
+        {{ current_user_initials }}
+      </span>
+      <div class="sb-label min-w-0 flex-1 leading-tight">
+        <div class="text-xs font-semibold text-slate-900 truncate">{{ current_user.full_name }}</div>
+        <div class="flex items-center gap-1.5 mt-0.5">
+          <span class="inline-block text-[10px] font-bold uppercase tracking-wide text-teal-700">
+            {{ current_user.role }}
+          </span>
+          {% if current_user.department %}
+          <span class="text-[11px] text-slate-400 truncate">· {{ current_user.department }}</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Sign Out Action -->
+    <form
+      method="post"
+      action="{{ url_for('auth.logout') }}"
+      data-wait-msg="Signing out cleanly, please wait..."
+    >
+      <button
+        type="submit"
+        data-keep-icon="true"
+        data-sb-tooltip="Sign out"
+        aria-label="Sign out"
+        class="sb-logout-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-300 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+      >
+        <span class="text-slate-500 shrink-0">{{ nav_icon('logout', 'h-[18px] w-[18px]') }}</span>
+        <span class="sb-label truncate">Sign out</span>
+      </button>
+    </form>
+  </div>
+</aside>
+
+<!-- Floating tooltip for collapsed desktop/tablet mode (avoids overflow clipping) -->
+<div
+  id="sidebar-tooltip"
+  role="tooltip"
+  class="hidden md:block fixed z-[60] pointer-events-none opacity-0 px-2.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-medium shadow-md whitespace-nowrap transition-opacity duration-150"
+></div>
