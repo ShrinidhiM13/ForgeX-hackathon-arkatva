@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
-from typing import Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
-from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
-from dischargeloop.services.llm_router import LLMRouter
-from dischargeloop.services.pii_redactor import PIIRedactor
+if TYPE_CHECKING:
+    from dischargeloop.services.llm_router import LLMRouter
+    from dischargeloop.services.pii_redactor import PIIRedactor
 from dischargeloop.timezone import IST, UTC, today_ist
 
 
@@ -163,6 +163,8 @@ def build_discharge_extraction_graph(pii_redactor: PIIRedactor, llm_router: LLMR
             )
         return {"normalized_tasks": normalized}
 
+    from langgraph.graph import END, START, StateGraph
+
     graph = StateGraph(DischargeGraphState)
     graph.add_node("redact_pii", redact_pii)
     graph.add_node("extract_clinical_plan", extract_clinical_plan)
@@ -215,6 +217,8 @@ def build_call_outcome_graph(pii_redactor: PIIRedactor, llm_router: LLMRouter):
             "model_used": model_used,
         }
 
+    from langgraph.graph import END, START, StateGraph
+
     graph = StateGraph(CallOutcomeGraphState)
     graph.add_node("redact_transcript", redact_transcript)
     graph.add_node("classify_outcome", classify_outcome)
@@ -257,6 +261,8 @@ def build_escalation_summary_graph(pii_redactor: PIIRedactor, llm_router: LLMRou
             "priority": parsed.priority,
             "model_used": model_used,
         }
+
+    from langgraph.graph import END, START, StateGraph
 
     graph = StateGraph(EscalationGraphState)
     graph.add_node("redact_context", redact_context)

@@ -6,8 +6,6 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-import fitz
-
 
 @dataclass(frozen=True)
 class PDFExtractionResult:
@@ -21,6 +19,8 @@ def extract_text_from_pdf_bytes(pdf_bytes: bytes) -> PDFExtractionResult:
     """Extract normalized text from PDF bytes via PyMuPDF."""
     if not pdf_bytes:
         raise ValueError("Uploaded PDF file is empty.")
+
+    import fitz
 
     with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
         page_count = len(doc)

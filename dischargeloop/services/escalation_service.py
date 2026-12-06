@@ -12,7 +12,6 @@ from dischargeloop.services.cache_service import invalidate_patient_cache
 from dischargeloop.services.llm_router import LLMRouter
 from dischargeloop.services.pii_redactor import PIIRedactor
 from dischargeloop.services.timeline_service import log_timeline_event
-from dischargeloop.services.workflows import build_escalation_summary_graph
 
 
 def create_escalation(
@@ -54,6 +53,8 @@ def create_escalation(
 
     if llm_router is not None and pii_redactor is not None:
         try:
+            from dischargeloop.services.workflows import build_escalation_summary_graph
+
             graph = build_escalation_summary_graph(pii_redactor, llm_router)
             res = graph.invoke(
                 {

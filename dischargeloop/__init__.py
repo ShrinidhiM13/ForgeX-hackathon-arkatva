@@ -12,11 +12,12 @@ from dischargeloop.config import Settings, load_settings
 from dischargeloop.db import DatabaseManager
 from dischargeloop.navigation import build_navigation_for_user, user_initials
 from dischargeloop.routes import register_blueprints
+from dischargeloop.routes.pwa import get_asset_version
 from dischargeloop.security import load_current_user
 from dischargeloop.timezone import format_ist, format_ist_date, format_ist_short, now_ist
 from dischargeloop.services.heykoala_service import HeyKoalaClient
 from dischargeloop.services.llm_router import LLMRouter
-from dischargeloop.services.mcp_tools import build_mcp_server
+from dischargeloop.services.mcp_tools import LazyMCPServer
 from dischargeloop.services.pii_redactor import PIIRedactor
 from dischargeloop.services.redis_store import RedisStore
 from dischargeloop.services.scheduler_service import start_background_scheduler
@@ -39,6 +40,7 @@ def create_app(
     )
     app.secret_key = settings.secret_key
     app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB PDF upload cap
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
 
     db_manager = DatabaseManager(settings.database_url)
     redis_store = redis_store_override or RedisStore(
@@ -60,19 +62,20 @@ def create_app(
     app.extensions["llm_router"] = llm_router
     app.extensions["heykoala_client"] = heykoala_client
 
-    app.extensions["mcp_server"] = build_mcp_server(lambda: db_manager)
+    app.extensions["mcp_server"] = LazyMCPServer(lambda: db_manager)
     register_blueprints(app)
 
     app.jinja_env.filters["ist"] = format_ist
     app.jinja_env.filters["ist_short"] = format_ist_short
     app.jinja_env.filters["ist_date"] = format_ist_date
+    app.jinja_env.globals["asset_version"] = get_asset_version()
 
     @app.before_request
     def _load_user():
         if (
             request.path.startswith("/static/")
             or request.path.startswith("/webhooks/")
-            or request.path == "/api/health"
+            or request.path in {"/api/health", "/manifest.webmanifest", "/sw.js", "/offline"}
         ):
             g.current_user = None
             return
@@ -85,7 +88,16 @@ def create_app(
             and not response.direct_passthrough
             and "gzip" in request.headers.get("Accept-Encoding", "").lower()
             and "Content-Encoding" not in response.headers
-            and response.mimetype in {"text/html", "application/json"}
+            and response.mimetype
+            in {
+                "text/html",
+                "application/json",
+                "text/css",
+                "application/javascript",
+                "text/javascript",
+                "image/svg+xml",
+                "application/manifest+json",
+            }
         ):
             raw = response.get_data()
             if len(raw) > 512:
@@ -103,6 +115,7 @@ def create_app(
             "current_user_initials": user_initials(getattr(user, "full_name", None)) if user else "",
             "navigation_sections": build_navigation_for_user(user, request.endpoint),
             "now_ist_str": format_ist(now_ist()),
+            "asset_version": get_asset_version(),
         }
 
     @app.teardown_appcontext

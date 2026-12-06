@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
-from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from langchain_openai import ChatOpenAI
 
 from dischargeloop.config import Settings
 from dischargeloop.services.redis_store import RedisStore
@@ -38,6 +39,8 @@ class LLMRouter:
         return self.settings.llm_model_sonnet
 
     def _build_client(self, model_name: str, temperature: float, max_tokens: int) -> ChatOpenAI:
+        from langchain_openai import ChatOpenAI
+
         return ChatOpenAI(
             model=model_name,
             base_url=self.settings.openai_base_url,
@@ -84,6 +87,8 @@ class LLMRouter:
                 user_prompt=user_prompt,
             )
         else:
+            from langchain_core.messages import HumanMessage, SystemMessage
+
             llm = self._build_client(model_name, temperature, max_tokens)
             resp = llm.invoke(
                 [
@@ -127,6 +132,8 @@ class LLMRouter:
             )
             parsed = raw_obj if isinstance(raw_obj, schema) else schema.model_validate(raw_obj)
         else:
+            from langchain_core.messages import HumanMessage, SystemMessage
+
             llm = self._build_client(model_name, temperature, max_tokens)
             try:
                 structured_llm = llm.with_structured_output(schema)

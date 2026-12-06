@@ -6,87 +6,18 @@
   <title>DischargeLoop — Better Care Doesn't End at Discharge</title>
   <meta name="description" content="DischargeLoop automates post-discharge care plans, English/Indian-English patient voice check-ins, appointment rescheduling, and nurse escalations." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23087E83'/%3E%3Ctext x='16' y='21' text-anchor='middle' fill='white' font-family='system-ui,sans-serif' font-size='14' font-weight='700'%3EDL%3C/text%3E%3C/svg%3E" />
-  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <script id="tailwind-config">
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            'primary': '#087E83',
-            'on-primary': '#FFFFFF',
-            'primary-hover': '#00696D',
-            'secondary': '#E8F5F1',
-            'on-secondary': '#18333B',
-            'background': '#F8FAF9',
-            'on-background': '#18333B',
-            'surface': '#FFFFFF',
-            'on-surface': '#18333B',
-            'surface-neutral': '#E9EFED',
-            'on-surface-neutral': '#18333B',
-            'on-surface-muted': '#48626B',
-            'accent': '#3BAA83',
-            'on-accent': '#002115',
-            'accent-text': '#006C4E',
-            'outline': '#BDC9C9',
-            'outline-subtle': '#D9E5E5',
-            'warning': '#AB653A',
-            'warning-surface': '#FFEDE5'
-          },
-          borderRadius: {
-            'sm': '6px',
-            'DEFAULT': '8px',
-            'md': '12px',
-            'lg': '16px',
-            'xl': '20px',
-            'full': '9999px'
-          },
-          spacing: {
-            'gutter-xs': '4px',
-            'gutter-sm': '8px',
-            'gutter-md': '16px',
-            'gutter-lg': '24px',
-            'gutter-xl': '32px',
-            'section-sm': '56px',
-            'section-lg': '88px',
-            'page-margin': '24px'
-          },
-          fontFamily: {
-            'display': ['"Plus Jakarta Sans"', 'sans-serif'],
-            'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
-            'title': ['"Inter"', 'sans-serif'],
-            'body': ['"Inter"', 'sans-serif'],
-            'label': ['"Inter"', 'sans-serif']
-          },
-          fontSize: {
-            'display-lg': ['52px', { lineHeight: '60px', letterSpacing: '-1.2px', fontWeight: '700' }],
-            'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.6px', fontWeight: '700' }],
-            'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.7px', fontWeight: '700' }],
-            'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '700' }],
-            'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
-            'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
-            'title-sm': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
-            'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
-            'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
-            'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
-            'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
-            'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
-            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '600' }]
-          },
-          transitionDuration: {
-            'state-change': '150ms',
-            'surface-enter': '240ms'
-          },
-          transitionTimingFunction: {
-            'state-change': 'ease-out',
-            'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)'
-          }
-        }
-      }
-    };
-  </script>
+  <link rel="manifest" href="{{ url_for('pwa.manifest') }}" />
+  <meta name="theme-color" content="#087E83" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="DischargeLoop" />
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='pwa/apple-touch-icon.png') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.min.css', v=asset_version) }}" />
   <style>
     .material-symbols-outlined {
       display: inline-block;
@@ -128,7 +59,16 @@
       </nav>
 
       <!-- Right Actions -->
-      <div class="hidden md:flex items-center gap-4">
+      <div class="hidden md:flex items-center gap-3">
+        <button
+          type="button"
+          data-pwa-install
+          aria-expanded="false"
+          class="hidden inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-DEFAULT bg-secondary/70 text-primary border border-outline-subtle hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change cursor-pointer"
+        >
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+          <span class="font-label text-label-md">Install App</span>
+        </button>
         {% if current_user %}
         <a href="{{ url_for('auth.index') }}" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-DEFAULT text-on-surface hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change">
           <span class="font-label text-label-lg">Dashboard</span>
@@ -163,6 +103,10 @@
           {% else %}
           <a href="{{ url_for('auth.login') }}" class="font-label text-label-lg text-on-surface hover:text-primary py-1">Sign In</a>
           {% endif %}
+          <button type="button" data-pwa-install aria-expanded="false" class="hidden w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-DEFAULT bg-secondary text-primary border border-outline-subtle hover:bg-secondary/80 font-label text-label-md cursor-pointer">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+            <span>Install App</span>
+          </button>
           <button type="button" data-open-demo="true" class="w-full inline-flex items-center justify-center px-5 py-3 rounded-DEFAULT bg-primary text-on-primary hover:bg-primary-hover font-label text-label-lg cursor-pointer">
             Request a Demo
           </button>
@@ -197,6 +141,31 @@
               <a href="#how-it-works" class="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-DEFAULT bg-surface text-on-surface border border-outline-subtle hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change">
                 <span class="font-label text-label-lg">Explore How It Works &rarr;</span>
               </a>
+
+              <button
+                type="button"
+                data-pwa-install
+                aria-expanded="false"
+                class="hidden inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-DEFAULT bg-secondary text-primary border border-outline-subtle hover:bg-primary hover:text-on-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                <span class="font-label text-label-lg">Install App</span>
+              </button>
+            </div>
+
+            <!-- Unobtrusive iOS Safari Install Instructions (shown only on demand) -->
+            <div data-pwa-ios-guide class="hidden w-full max-w-md rounded-DEFAULT bg-surface border border-outline-subtle px-4 py-3 text-left shadow-sm">
+              <div class="flex items-start justify-between gap-3">
+                <div class="text-on-surface font-body text-body-sm">
+                  <p class="font-label text-label-md text-on-surface mb-1">Install DischargeLoop on iPhone or iPad</p>
+                  <p class="text-on-surface-muted">
+                    Tap the <strong>Share</strong> icon in Safari's toolbar, then select <strong>Add to Home Screen</strong>.
+                  </p>
+                </div>
+                <button type="button" data-pwa-ios-dismiss aria-label="Dismiss install instructions" class="inline-flex items-center justify-center w-7 h-7 rounded-sm text-on-surface-muted hover:bg-surface-neutral cursor-pointer shrink-0">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+                </button>
+              </div>
             </div>
 
             <!-- Subtle Trust Statement -->
@@ -532,5 +501,6 @@
       }
     })();
   </script>
+  <script src="{{ url_for('static', filename='js/pwa.js', v=asset_version) }}" defer></script>
 </body>
 </html>

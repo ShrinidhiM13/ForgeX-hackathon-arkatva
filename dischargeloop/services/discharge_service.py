@@ -27,7 +27,6 @@ from dischargeloop.services.pii_redactor import PIIRedactor
 from dischargeloop.services.redis_store import RedisStore
 from dischargeloop.services.scheduler_service import schedule_calls_for_care_plan
 from dischargeloop.services.timeline_service import log_timeline_event
-from dischargeloop.services.workflows import build_discharge_extraction_graph
 from dischargeloop.timezone import today_ist
 
 
@@ -68,6 +67,8 @@ def create_discharge_and_generate_plan(
         storage_path = str(dest)
     elif not extracted_text:
         raise ValueError("Discharge summary text cannot be empty.")
+
+    from dischargeloop.services.workflows import build_discharge_extraction_graph
 
     graph = build_discharge_extraction_graph(pii_redactor, llm_router)
     result = graph.invoke(

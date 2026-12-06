@@ -144,7 +144,7 @@ def list_patients():
         ]
         return {"patients": patients, "doctors": doctors, "nurses": nurses}
 
-    data = get_or_set_cache(cache_key, 90, _fetch)
+    data = get_or_set_cache(cache_key, 180, _fetch)
     return render_template(
         "patients/list.html",
         user=user,
@@ -286,7 +286,7 @@ def appointments_index():
             "slots": slots,
         }
 
-    data = get_or_set_cache(cache_key, 60, _fetch)
+    data = get_or_set_cache(cache_key, 180, _fetch)
     return render_template(
         "appointments/index.html",
         user=user,
@@ -367,7 +367,7 @@ def calls_index():
         rows = list(
             db.scalars(
                 select(VoiceCall)
-                .options(joinedload(VoiceCall.patient), selectinload(VoiceCall.attempts))
+                .options(joinedload(VoiceCall.patient), joinedload(VoiceCall.attempts))
                 .order_by(VoiceCall.created_at.desc())
                 .limit(50)
             ).unique().all()
@@ -376,7 +376,7 @@ def calls_index():
             rows = [c for c in rows if can_access_patient(user, c.patient)]
         return [serialize_call(c, include_attempts=True) for c in rows]
 
-    calls = get_or_set_cache(cache_key, 60, _fetch)
+    calls = get_or_set_cache(cache_key, 180, _fetch)
     return render_template("calls/index.html", user=user, calls=calls)
 
 

@@ -77,10 +77,8 @@ body {
   border: 1px solid var(--border-subtle);
 }
 
-/* Inputs & Interactive Focus Rings (WCAG AA compliant) */
-.dl-input,
-select.dl-input,
-textarea.dl-input {
+/* Inputs & Interactive Focus Rings (WCAG AA compliant; low specificity so utility padding wins) */
+:where(.dl-input, select.dl-input, textarea.dl-input) {
   width: 100%;
   min-height: 2.625rem;
   border-radius: 0.625rem;

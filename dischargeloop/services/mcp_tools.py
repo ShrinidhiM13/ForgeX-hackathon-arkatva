@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from mcp.server.mcpserver import MCPServer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+if TYPE_CHECKING:
+    from mcp.server.mcpserver import MCPServer
 
 from dischargeloop.models import CarePlan, CarePlanTask, Patient
 from dischargeloop.services.appointment_service import (
@@ -119,6 +121,8 @@ def tool_redact_pii(text: str) -> dict[str, Any]:
 
 def build_mcp_server(db_manager_getter) -> MCPServer:
     """Create an MCPServer instance wired to the active DatabaseManager."""
+    from mcp.server.mcpserver import MCPServer
+
     server = MCPServer("DischargeLoop-MCP")
 
     @server.tool()
@@ -169,3 +173,19 @@ def build_mcp_server(db_manager_getter) -> MCPServer:
         return tool_redact_pii(text)
 
     return server
+
+
+class LazyMCPServer:
+    """Defer importing/constructing the MCP SDK server until first attribute access."""
+
+    def __init__(self, db_manager_getter) -> None:
+        self._getter = db_manager_getter
+        self._instance: Any = None
+
+    def _resolve(self):
+        if self._instance is None:
+            self._instance = build_mcp_server(self._getter)
+        return self._instance
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._resolve(), name)

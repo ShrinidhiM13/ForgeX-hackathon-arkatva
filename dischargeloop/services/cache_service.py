@@ -33,15 +33,14 @@ def get_or_set_cache(key: str, ttl_seconds: int, loader: Callable[[], Any]) -> A
 
 
 def delete_cache_keys(*keys: str) -> None:
-    """Delete one or more cache:* keys cleanly (best-effort)."""
+    """Delete one or more cache:* keys in a single Redis round-trip (best-effort)."""
     store = _store()
-    if store is None:
+    if store is None or not keys:
         return
-    for k in keys:
-        try:
-            store.delete(k)
-        except Exception:
-            pass
+    try:
+        store.delete_many(keys)
+    except Exception:
+        pass
 
 
 def invalidate_user_cache(user_id: int | None) -> None:
@@ -91,19 +90,20 @@ def invalidate_patient_cache(
                 f"cache:escalations:nurse:{nurse_id}",
             ]
         )
-    # Also clear unscoped/shared role cache keys when doctor/nurse IDs aren't passed
+    # Single SCAN pass over cache:* to avoid 5 separate Redis round-trips while preserving cache:user:* & cache:llm:*
+    view_prefixes = ("cache:dash:", "cache:patients:list:", "cache:calls:", "cache:appointments:", "cache:escalations:")
     store = _store()
     if store is not None and store.client is not None:
         try:
-            for pattern in ("cache:dash:*", "cache:patients:list:*", "cache:calls:*", "cache:appointments:*", "cache:escalations:*"):
-                for k in store.client.scan_iter(match=pattern, count=100):
+            for k in store.client.scan_iter(match="cache:*", count=500):
+                if isinstance(k, str) and k.startswith(view_prefixes):
                     keys.append(k)
         except Exception:
             pass
     elif store is not None:
         # In-memory test store cleanup
         for k in list(store._memory_kv.keys()):
-            if k.startswith(("cache:dash:", "cache:patients:list:", "cache:calls:", "cache:appointments:", "cache:escalations:")):
+            if k.startswith(view_prefixes):
                 keys.append(k)
 
     delete_cache_keys(*set(keys))

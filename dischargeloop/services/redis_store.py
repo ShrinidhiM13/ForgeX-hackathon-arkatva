@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from typing import Any
+from typing import Any, Iterable
 
 import redis
 
@@ -85,6 +85,21 @@ class RedisStore:
         self._memory_kv.pop(key, None)
         self._memory_lists.pop(key, None)
         return existed
+
+    def delete_many(self, keys: Iterable[str]) -> int:
+        """Delete multiple ACL-validated Redis keys in a single round-trip."""
+        valid_keys = [self.validate_key(k) for k in set(keys) if k]
+        if not valid_keys:
+            return 0
+        if self.client is not None:
+            return int(self.client.delete(*valid_keys))
+        deleted = 0
+        for key in valid_keys:
+            if key in self._memory_kv or key in self._memory_lists:
+                deleted += 1
+            self._memory_kv.pop(key, None)
+            self._memory_lists.pop(key, None)
+        return deleted
 
     def set_if_absent(self, key: str, value: str, ttl_seconds: int = 3600) -> bool:
         """Atomic NX insert useful for idempotency keys and deduplication."""

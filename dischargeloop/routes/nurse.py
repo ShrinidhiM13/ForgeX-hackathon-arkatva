@@ -60,7 +60,7 @@ def escalations_index():
         ]
         return {"escalations": escalations, "nurses": nurses}
 
-    data = get_or_set_cache(cache_key, 90, _fetch)
+    data = get_or_set_cache(cache_key, 180, _fetch)
     return render_template(
         "escalations/index.html",
         user=user,

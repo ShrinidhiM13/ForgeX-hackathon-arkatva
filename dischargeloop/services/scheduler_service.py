@@ -5,11 +5,13 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+if TYPE_CHECKING:
+    from apscheduler.schedulers.background import BackgroundScheduler
 
 from dischargeloop.config import Settings
 from dischargeloop.models import (
@@ -34,7 +36,6 @@ from dischargeloop.services.llm_router import LLMRouter
 from dischargeloop.services.pii_redactor import PIIRedactor
 from dischargeloop.services.redis_store import RedisStore
 from dischargeloop.services.timeline_service import log_timeline_event
-from dischargeloop.services.workflows import build_call_outcome_graph
 from dischargeloop.timezone import format_ist, now_ist, to_ist
 
 logger = logging.getLogger(__name__)
@@ -50,10 +51,16 @@ CALL_PURPOSE_BY_TASK_TYPE = {
 
 def get_retry_policy(session: Session, settings: Settings) -> tuple[int, int]:
     """Read configurable max_retries and retry_interval_minutes from DB settings or defaults."""
-    max_row = session.get(SystemSetting, "max_call_retries")
-    interval_row = session.get(SystemSetting, "retry_interval_minutes")
-    max_retries = int(max_row.setting_value) if max_row else settings.max_call_retries
-    interval_mins = int(interval_row.setting_value) if interval_row else settings.retry_interval_minutes
+    rows = {
+        r.setting_key: r.setting_value
+        for r in session.scalars(
+            select(SystemSetting).where(
+                SystemSetting.setting_key.in_(["max_call_retries", "retry_interval_minutes"])
+            )
+        ).all()
+    }
+    max_retries = int(rows["max_call_retries"]) if "max_call_retries" in rows else settings.max_call_retries
+    interval_mins = int(rows["retry_interval_minutes"]) if "retry_interval_minutes" in rows else settings.retry_interval_minutes
     return max_retries, interval_mins
 
 
@@ -414,6 +421,8 @@ def process_call_outcome(
     concern_summary = ""
     preferred_hint = ""
     if not outcome and llm_router is not None and pii_redactor is not None:
+        from dischargeloop.services.workflows import build_call_outcome_graph
+
         graph = build_call_outcome_graph(pii_redactor, llm_router)
         res = graph.invoke(
             {
@@ -733,6 +742,8 @@ def start_background_scheduler(app) -> BackgroundScheduler | None:
     settings: Settings = app.extensions["settings"]
     if not settings.enable_scheduler:
         return None
+    from apscheduler.schedulers.background import BackgroundScheduler
+
     scheduler = BackgroundScheduler(daemon=True)
     scheduler.add_job(
         func=lambda: run_scheduler_tick(app),

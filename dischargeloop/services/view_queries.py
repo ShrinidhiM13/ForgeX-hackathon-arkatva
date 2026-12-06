@@ -201,7 +201,7 @@ def load_admin_dashboard_data(db: Session, settings) -> dict[str, Any]:
             "retry_interval": retry_interval,
         }
 
-    return get_or_set_cache("cache:dash:admin", 120, _fetch)
+    return get_or_set_cache("cache:dash:admin", 180, _fetch)
 
 
 def load_doctor_dashboard_data(db: Session, user_id: int, role: str) -> dict[str, Any]:
@@ -224,7 +224,7 @@ def load_doctor_dashboard_data(db: Session, user_id: int, role: str) -> dict[str
             plans = list(
                 db.scalars(
                     select(CarePlan)
-                    .options(joinedload(CarePlan.patient), selectinload(CarePlan.tasks))
+                    .options(joinedload(CarePlan.patient), joinedload(CarePlan.tasks))
                     .where(CarePlan.patient_id.in_(patient_ids), CarePlan.status == "draft")
                     .order_by(CarePlan.created_at.desc())
                 ).unique().all()
@@ -255,7 +255,7 @@ def load_doctor_dashboard_data(db: Session, user_id: int, role: str) -> dict[str
             "appointments": appointments,
         }
 
-    return get_or_set_cache(cache_key, 90, _fetch)
+    return get_or_set_cache(cache_key, 180, _fetch)
 
 
 def load_nurse_dashboard_data(db: Session, user_id: int, role: str) -> dict[str, Any]:
@@ -304,7 +304,7 @@ def load_nurse_dashboard_data(db: Session, user_id: int, role: str) -> dict[str,
             calls = list(
                 db.scalars(
                     select(VoiceCall)
-                    .options(joinedload(VoiceCall.patient), selectinload(VoiceCall.attempts))
+                    .options(joinedload(VoiceCall.patient), joinedload(VoiceCall.attempts))
                     .where(VoiceCall.patient_id.in_(patient_ids))
                     .order_by(VoiceCall.updated_at.desc())
                     .limit(20)
@@ -341,7 +341,7 @@ def load_nurse_dashboard_data(db: Session, user_id: int, role: str) -> dict[str,
             "nurses": nurses,
         }
 
-    return get_or_set_cache(cache_key, 90, _fetch)
+    return get_or_set_cache(cache_key, 180, _fetch)
 
 
 def load_patient_detail_data(db: Session, patient_id: int) -> dict[str, Any] | None:
@@ -351,17 +351,17 @@ def load_patient_detail_data(db: Session, patient_id: int) -> dict[str, Any] | N
             .options(
                 joinedload(Patient.assigned_doctor),
                 joinedload(Patient.assigned_nurse),
-                selectinload(Patient.caregivers),
+                joinedload(Patient.caregivers),
             )
             .where(Patient.id == patient_id)
-        ).first()
+        ).unique().first()
         if not patient:
             return None
 
         plans = list(
             db.scalars(
                 select(CarePlan)
-                .options(selectinload(CarePlan.tasks))
+                .options(joinedload(CarePlan.tasks))
                 .where(CarePlan.patient_id == patient_id)
                 .order_by(CarePlan.created_at.desc())
             ).unique().all()
@@ -396,7 +396,7 @@ def load_patient_detail_data(db: Session, patient_id: int) -> dict[str, Any] | N
         calls = list(
             db.scalars(
                 select(VoiceCall)
-                .options(joinedload(VoiceCall.patient), selectinload(VoiceCall.attempts))
+                .options(joinedload(VoiceCall.patient), joinedload(VoiceCall.attempts))
                 .where(VoiceCall.patient_id == patient_id)
                 .order_by(VoiceCall.scheduled_for.desc())
             ).unique().all()
@@ -431,4 +431,4 @@ def load_patient_detail_data(db: Session, patient_id: int) -> dict[str, Any] | N
             "slots": slots,
         }
 
-    return get_or_set_cache(f"cache:patient:detail:{patient_id}", 90, _fetch)
+    return get_or_set_cache(f"cache:patient:detail:{patient_id}", 180, _fetch)
