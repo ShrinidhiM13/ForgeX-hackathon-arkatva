@@ -12,6 +12,7 @@ from dischargeloop.timezone import format_ist, now_ist
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BUILD_INFO_PATH = Path(__file__).resolve().parent / "build_info.json"
+COMMIT_META_PATH = Path(__file__).resolve().parent / "commit_meta.json"
 
 _CACHE: dict[str, Any] = {
     "key": None,
@@ -26,23 +27,31 @@ def _stat_mtime_ns(path: Path) -> int | None:
         return None
 
 
-def _git_cache_token(repo_root: Path, info_path: Path) -> tuple[Any, ...]:
+def _git_cache_token(
+    repo_root: Path,
+    info_path: Path,
+    meta_path: Path,
+) -> tuple[Any, ...]:
     git_dir = repo_root / ".git"
     if not git_dir.exists():
         return (
             "no-git",
             str(repo_root),
             str(info_path),
+            str(meta_path),
             _stat_mtime_ns(info_path),
+            _stat_mtime_ns(meta_path),
             os.environ.get("VERCEL_GIT_COMMIT_SHA", ""),
         )
     return (
         "git",
         str(repo_root),
         str(info_path),
+        str(meta_path),
         _stat_mtime_ns(git_dir / "logs" / "HEAD"),
         _stat_mtime_ns(git_dir / "HEAD"),
         _stat_mtime_ns(info_path),
+        _stat_mtime_ns(meta_path),
     )
 
 
@@ -77,14 +86,19 @@ def _read_git_head(repo_root: Path = REPO_ROOT) -> dict[str, str] | None:
     }
 
 
-def _read_build_info_file(info_path: Path = BUILD_INFO_PATH) -> dict[str, str] | None:
-    if not info_path.is_file():
+def _read_json_file(path: Path) -> dict[str, Any] | None:
+    if not path.is_file():
         return None
     try:
-        payload = json.loads(info_path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError):
         return None
-    if not isinstance(payload, dict) or not payload.get("commit_id"):
+    return payload if isinstance(payload, dict) else None
+
+
+def _read_build_info_file(info_path: Path = BUILD_INFO_PATH) -> dict[str, str] | None:
+    payload = _read_json_file(info_path)
+    if not payload or not payload.get("commit_id"):
         return None
     committed_at_iso = str(payload.get("committed_at_iso") or "")
     committed_at_ist = str(payload.get("committed_at_ist") or "")
@@ -99,7 +113,7 @@ def _read_build_info_file(info_path: Path = BUILD_INFO_PATH) -> dict[str, str] |
     }
 
 
-def _read_env_fallback() -> dict[str, str] | None:
+def _read_env_fallback(meta_path: Path = COMMIT_META_PATH) -> dict[str, str] | None:
     sha = (
         os.environ.get("VERCEL_GIT_COMMIT_SHA")
         or os.environ.get("GIT_COMMIT_SHA")
@@ -108,12 +122,15 @@ def _read_env_fallback() -> dict[str, str] | None:
     ).strip()
     if not sha:
         return None
+    meta = _read_json_file(meta_path) or {}
     committed_at_iso = (
         os.environ.get("VERCEL_GIT_COMMIT_TIMESTAMP")
         or os.environ.get("GIT_COMMIT_TIME")
-        or ""
+        or str(meta.get("committed_at_iso") or "")
     ).strip()
-    committed_at_ist = format_ist(committed_at_iso) if committed_at_iso else ""
+    committed_at_ist = str(meta.get("committed_at_ist") or "").strip()
+    if not committed_at_ist and committed_at_iso:
+        committed_at_ist = format_ist(committed_at_iso)
     return {
         "commit_id": sha[:7],
         "commit_sha": sha,
@@ -123,9 +140,30 @@ def _read_env_fallback() -> dict[str, str] | None:
     }
 
 
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(".tmp")
+    tmp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    tmp_path.replace(path)
+    _CACHE["key"] = None
+    _CACHE["data"] = None
+
+
+def write_commit_meta(output_path: Path = COMMIT_META_PATH) -> dict[str, str]:
+    """Stamp current IST commit timestamp before git creates a commit (used by pre-commit hook)."""
+    ts = now_ist()
+    payload = {
+        "committed_at_iso": ts.isoformat(timespec="seconds"),
+        "committed_at_ist": format_ist(ts),
+    }
+    _atomic_write_json(output_path, payload)
+    return payload
+
+
 def write_build_info(
     repo_root: Path = REPO_ROOT,
     output_path: Path = BUILD_INFO_PATH,
+    meta_path: Path = COMMIT_META_PATH,
 ) -> dict[str, str] | None:
     """Refresh dischargeloop/build_info.json from Git HEAD (or preserve stamped CLI metadata)."""
     info = _read_git_head(repo_root)
@@ -133,13 +171,9 @@ def write_build_info(
         existing = _read_build_info_file(output_path)
         if existing is not None:
             return existing
-        info = _read_env_fallback()
+        info = _read_env_fallback(meta_path=meta_path)
         if info is None:
             return None
-        if not info.get("committed_at_ist"):
-            built_ist = now_ist()
-            info["committed_at_iso"] = built_ist.isoformat(timespec="seconds")
-            info["committed_at_ist"] = format_ist(built_ist)
 
     payload = {
         "commit_id": info["commit_id"],
@@ -147,25 +181,25 @@ def write_build_info(
         "committed_at_iso": info["committed_at_iso"],
         "committed_at_ist": info["committed_at_ist"],
     }
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = output_path.with_suffix(".tmp")
-    tmp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    tmp_path.replace(output_path)
-    _CACHE["key"] = None
-    _CACHE["data"] = None
+    _atomic_write_json(output_path, payload)
     return info
 
 
 def get_build_info(
     repo_root: Path = REPO_ROOT,
     info_path: Path = BUILD_INFO_PATH,
+    meta_path: Path = COMMIT_META_PATH,
 ) -> dict[str, str]:
     """Return current commit ID and IST commit timestamp for templates and health endpoints."""
-    key = _git_cache_token(repo_root, info_path)
+    key = _git_cache_token(repo_root, info_path, meta_path)
     if _CACHE["key"] == key and isinstance(_CACHE["data"], dict):
         return dict(_CACHE["data"])
 
-    info = _read_git_head(repo_root) or _read_build_info_file(info_path) or _read_env_fallback()
+    info = (
+        _read_git_head(repo_root)
+        or _read_build_info_file(info_path)
+        or _read_env_fallback(meta_path=meta_path)
+    )
     if info is None:
         info = {
             "commit_id": "",

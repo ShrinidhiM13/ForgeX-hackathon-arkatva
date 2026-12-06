@@ -46,4 +46,4 @@ pitch_deck/
 
 # Generated git commit metadata (refreshed by post-commit hook; uploaded cleanly by .vercelignore)
 dischargeloop/build_info.json
-dischargeloop/build_info.tmp
+dischargeloop/*.tmp

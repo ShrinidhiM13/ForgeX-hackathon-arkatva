@@ -38,11 +38,22 @@ def test_build_info_git_json_and_env_fallbacks(tmp_path, monkeypatch):
     assert preserved is not None
     assert preserved["commit_id"] == "abc1234"
 
-    # 3. Without .git or build_info.json, falls back cleanly to VERCEL_GIT_COMMIT_SHA
+    # 3. Without .git or build_info.json, merges VERCEL_GIT_COMMIT_SHA with tracked commit_meta.json
     missing_json = tmp_path / "missing.json"
+    meta_json = tmp_path / "commit_meta.json"
+    meta_json.write_text(
+        json.dumps(
+            {
+                "committed_at_iso": "2026-12-06T12:01:00+05:30",
+                "committed_at_ist": "06 Dec 2026, 12:01 PM IST",
+            }
+        ),
+        encoding="utf-8",
+    )
     monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "deadbeef1234567890")
-    env_info = get_build_info(repo_root=no_git_root, info_path=missing_json)
+    env_info = get_build_info(repo_root=no_git_root, info_path=missing_json, meta_path=meta_json)
     assert env_info["commit_id"] == "deadbee"
+    assert env_info["committed_at_ist"] == "06 Dec 2026, 12:01 PM IST"
 
 
 def test_commit_id_and_time_rendered_in_footers_and_health(test_context):

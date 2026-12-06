@@ -1,2 +1,0 @@
-[tool.vercel.scripts]
-build = "python scripts/write_build_info.py"
