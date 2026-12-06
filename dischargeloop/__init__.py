@@ -14,6 +14,7 @@ from dischargeloop.navigation import build_navigation_for_user, user_initials
 from dischargeloop.routes import register_blueprints
 from dischargeloop.security import load_current_user
 from dischargeloop.timezone import format_ist, format_ist_date, format_ist_short, now_ist
+from dischargeloop.services.cloudinary_service import CloudinaryAudioStorage
 from dischargeloop.services.heykoala_service import HeyKoalaClient
 from dischargeloop.services.llm_router import LLMRouter
 from dischargeloop.services.mcp_tools import build_mcp_server
@@ -28,6 +29,7 @@ def create_app(
     redis_store_override: RedisStore | None = None,
     llm_mock_handler: Any = None,
     heykoala_client_override: HeyKoalaClient | None = None,
+    cloudinary_storage_override: CloudinaryAudioStorage | None = None,
 ) -> Flask:
     """Create and configure the DischargeLoop Flask application."""
     settings = settings_override or load_settings()
@@ -52,6 +54,7 @@ def create_app(
         mock_handler=llm_mock_handler,
     )
     heykoala_client = heykoala_client_override or HeyKoalaClient(settings=settings)
+    cloudinary_storage = cloudinary_storage_override or CloudinaryAudioStorage(settings=settings)
 
     app.extensions["settings"] = settings
     app.extensions["db"] = db_manager
@@ -59,6 +62,7 @@ def create_app(
     app.extensions["pii_redactor"] = pii_redactor
     app.extensions["llm_router"] = llm_router
     app.extensions["heykoala_client"] = heykoala_client
+    app.extensions["cloudinary_storage"] = cloudinary_storage
 
     app.extensions["mcp_server"] = build_mcp_server(lambda: db_manager)
     register_blueprints(app)

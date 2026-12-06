@@ -7,7 +7,19 @@ import uuid
 from datetime import date
 from pathlib import Path
 
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    flash,
+    g,
+    redirect,
+    render_template,
+    request,
+    stream_with_context,
+    url_for,
+)
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 from werkzeug.utils import secure_filename
@@ -32,6 +44,7 @@ from dischargeloop.services.cache_service import (
     invalidate_patient_cache,
     invalidate_slots_cache,
 )
+from dischargeloop.services.cloudinary_service import CloudinaryAudioStorage
 from dischargeloop.services.scheduler_service import (
     dispatch_single_call,
     sync_call_recording_and_transcript,
@@ -408,6 +421,78 @@ def dispatch_call_now(call_id: int):
     return redirect(request.referrer or url_for("patients.calls_index"))
 
 
+def stream_call_recording_response(call: VoiceCall) -> Response | None:
+    """Build a range-capable private audio stream response for an authorized call recording."""
+    if not call.recording_url:
+        return None
+    storage: CloudinaryAudioStorage = current_app.extensions.get("cloudinary_storage") or CloudinaryAudioStorage(
+        current_app.extensions["settings"]
+    )
+    upstream, mime_type, ext, storage_kind = storage.fetch_playback_stream(
+        call.recording_url,
+        range_header=request.headers.get("Range"),
+    )
+    status_code = getattr(upstream, "status_code", 200)
+    if status_code == 416:
+        if hasattr(upstream, "close"):
+            upstream.close()
+        return Response(b"", status=416)
+    if not getattr(upstream, "ok", False):
+        if hasattr(upstream, "close"):
+            upstream.close()
+        return None
+
+    up_headers = getattr(upstream, "headers", {}) or {}
+    resp_headers: dict[str, str] = {
+        "Accept-Ranges": str(up_headers.get("Accept-Ranges") or up_headers.get("accept-ranges") or "bytes"),
+        "Content-Disposition": f'inline; filename="call-{call.id}.{ext}"',
+        "Cache-Control": "private, no-store, no-cache",
+        "X-Recording-Storage": storage_kind,
+    }
+    for header_key in ("Content-Range", "Content-Length"):
+        val = up_headers.get(header_key) or up_headers.get(header_key.lower())
+        if val is not None:
+            resp_headers[header_key] = str(val)
+
+    def _generate():
+        try:
+            if hasattr(upstream, "iter_content"):
+                for chunk in upstream.iter_content(chunk_size=65536):
+                    if chunk:
+                        yield chunk
+            else:
+                raw = getattr(upstream, "content", b"") or b""
+                if raw:
+                    yield raw
+        finally:
+            if hasattr(upstream, "close"):
+                upstream.close()
+
+    return Response(
+        stream_with_context(_generate()),
+        status=status_code,
+        headers=resp_headers,
+        mimetype=mime_type,
+    )
+
+
+@patients_bp.route("/calls/<int:call_id>/audio", methods=["GET"])
+@roles_required("admin", "doctor", "nurse")
+def call_audio(call_id: int):
+    db = current_app.extensions["db"].get_session()
+    call = db.scalars(
+        select(VoiceCall).options(joinedload(VoiceCall.patient)).where(VoiceCall.id == call_id)
+    ).first()
+    if not call:
+        abort(404)
+    if not can_access_patient(g.current_user, call.patient):
+        abort(403)
+    resp = stream_call_recording_response(call)
+    if resp is None:
+        abort(404)
+    return resp
+
+
 @patients_bp.route("/calls/<int:call_id>/sync", methods=["POST"])
 @roles_required("admin", "doctor", "nurse")
 def sync_call_now(call_id: int):
@@ -430,6 +515,7 @@ def sync_call_now(call_id: int):
             heykoala_client=current_app.extensions["heykoala_client"],
             llm_router=current_app.extensions["llm_router"],
             pii_redactor=current_app.extensions["pii_redactor"],
+            cloudinary_storage=current_app.extensions.get("cloudinary_storage"),
         )
         db.commit()
         invalidate_patient_cache(

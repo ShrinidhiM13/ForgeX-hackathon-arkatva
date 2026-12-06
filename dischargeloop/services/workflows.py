@@ -205,7 +205,7 @@ def build_call_outcome_graph(pii_redactor: PIIRedactor, llm_router: LLMRouter):
             system_prompt=sys_prompt,
             user_prompt=user_prompt,
             tier="haiku",
-            max_tokens=300,
+            max_tokens=800,
         )
         return {
             "outcome": parsed.outcome,

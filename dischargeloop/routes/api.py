@@ -14,6 +14,7 @@ from dischargeloop.models import (
     VoiceCall,
     utcnow,
 )
+from dischargeloop.routes.patients import stream_call_recording_response
 from dischargeloop.security import can_access_patient, load_current_user, login_required, roles_required
 from dischargeloop.services.appointment_service import (
     book_appointment,
@@ -22,6 +23,7 @@ from dischargeloop.services.appointment_service import (
     reschedule_appointment,
 )
 from dischargeloop.services.cache_service import invalidate_patient_cache, invalidate_slots_cache
+from dischargeloop.services.cloudinary_service import is_cloudinary_recording_url
 from dischargeloop.services.discharge_service import approve_care_plan, create_discharge_and_generate_plan
 from dischargeloop.services.escalation_service import update_escalation
 from dischargeloop.services.scheduler_service import (
@@ -324,6 +326,7 @@ def api_sync_call(call_id: int):
         heykoala_client=current_app.extensions["heykoala_client"],
         llm_router=current_app.extensions["llm_router"],
         pii_redactor=current_app.extensions["pii_redactor"],
+        cloudinary_storage=current_app.extensions.get("cloudinary_storage"),
     )
     db.commit()
     invalidate_patient_cache(
@@ -332,6 +335,7 @@ def api_sync_call(call_id: int):
         nurse_id=call.patient.assigned_nurse_id if call.patient else None,
     )
     dur = next((a.duration_seconds for a in sorted(updated.attempts, key=lambda x: x.attempt_number, reverse=True) if a.duration_seconds is not None), None)
+    is_cloudinary = is_cloudinary_recording_url(updated.recording_url)
     return jsonify(
         {
             "call_id": updated.id,
@@ -339,9 +343,28 @@ def api_sync_call(call_id: int):
             "outcome": updated.outcome,
             "duration_seconds": dur,
             "recording_url": updated.recording_url,
+            "playback_url": f"/calls/{updated.id}/audio" if is_cloudinary else updated.recording_url,
+            "recording_storage": "cloudinary" if is_cloudinary else ("external" if updated.recording_url else None),
             "transcript": updated.transcript,
         }
     ), 200
+
+
+@api_bp.route("/calls/<int:call_id>/audio", methods=["GET"])
+@roles_required("admin", "doctor", "nurse")
+def api_call_audio(call_id: int):
+    db = current_app.extensions["db"].get_session()
+    call = db.scalars(
+        select(VoiceCall).options(joinedload(VoiceCall.patient)).where(VoiceCall.id == call_id)
+    ).first()
+    if not call:
+        return jsonify({"error": "Call not found"}), 404
+    if not can_access_patient(g.current_user, call.patient):
+        return jsonify({"error": "Forbidden"}), 403
+    resp = stream_call_recording_response(call)
+    if resp is None:
+        return jsonify({"error": "Call recording unavailable"}), 404
+    return resp
 
 
 @api_bp.route("/patients/<int:patient_id>/call-now", methods=["POST"])
@@ -400,9 +423,11 @@ def api_call_outcome(call_id: int):
         settings=current_app.extensions["settings"],
         transcript=data.get("transcript", ""),
         explicit_outcome=data.get("outcome"),
+        recording_url=data.get("recording_url"),
         new_slot_id=data.get("new_slot_id"),
         llm_router=current_app.extensions["llm_router"],
         pii_redactor=current_app.extensions["pii_redactor"],
+        cloudinary_storage=current_app.extensions.get("cloudinary_storage"),
     )
     db.commit()
     invalidate_patient_cache(

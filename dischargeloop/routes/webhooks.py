@@ -12,6 +12,7 @@ from sqlalchemy import select
 from dischargeloop.models import Appointment, CarePlanTask, VoiceCall
 from dischargeloop.services.appointment_service import find_available_slots
 from dischargeloop.services.cache_service import invalidate_patient_cache, invalidate_slots_cache
+from dischargeloop.services.cloudinary_service import is_cloudinary_recording_url
 from dischargeloop.services.escalation_service import create_escalation
 from dischargeloop.services.heykoala_service import build_runtime_agent_config
 from dischargeloop.services.mcp_tools import (
@@ -19,7 +20,11 @@ from dischargeloop.services.mcp_tools import (
     tool_check_available_slots,
     tool_reschedule_appointment,
 )
-from dischargeloop.services.scheduler_service import append_call_event_log, process_call_outcome
+from dischargeloop.services.scheduler_service import (
+    append_call_event_log,
+    archive_call_recording_safely,
+    process_call_outcome,
+)
 
 webhooks_bp = Blueprint("webhooks", __name__, url_prefix="/webhooks/heykoala")
 
@@ -205,12 +210,20 @@ def call_events():
     transcript = _extract_transcript(payload)
     explicit_outcome = payload.get("outcome")
 
-    terminal_events = {"room_finished", "call_ended", "completed", "failed"}
+    terminal_events = {"room_finished", "call_ended", "completed", "failed", "recording_ready"}
+    has_recording_payload = bool(
+        payload.get("recording_url_signed")
+        or payload.get("recording_url")
+        or extras.get("recording_url_signed")
+        or extras.get("recording_url")
+        or extras.get("fallback_recording_url")
+    )
     is_terminal = (
         event_name in terminal_events
         or event_status in {"completed", "unanswered", "no_answer", "busy", "failed"}
         or bool(transcript)
         or bool(explicit_outcome)
+        or has_recording_payload
     )
     if not is_terminal:
         append_call_event_log(db, voice_call=call, event_payload=payload)
@@ -225,7 +238,38 @@ def call_events():
 
     try:
         db.refresh(call)
+        recording_url = (
+            payload.get("recording_url_signed")
+            or payload.get("recording_url")
+            or extras.get("recording_url_signed")
+            or extras.get("recording_url")
+            or extras.get("fallback_recording_url")
+        )
+        room_name = payload.get("room_name") or call.room_name
+
         if call.status in {"completed", "exhausted"} and call.outcome is not None:
+            if not is_cloudinary_recording_url(call.recording_url):
+                late_url = recording_url
+                if room_name and (event_name == "room_finished" or payload.get("fetch_recording")) and not late_url:
+                    try:
+                        rec = current_app.extensions["heykoala_client"].get_recordings(room_name)
+                        late_url = rec.get("recording_url") or late_url
+                    except Exception:
+                        pass
+                archived_late = archive_call_recording_safely(
+                    late_url,
+                    voice_call=call,
+                    settings=current_app.extensions["settings"],
+                    cloudinary_storage=current_app.extensions.get("cloudinary_storage"),
+                )
+                if archived_late:
+                    call.recording_url = archived_late
+                    db.commit()
+                    invalidate_patient_cache(
+                        call.patient_id,
+                        doctor_id=call.patient.assigned_doctor_id if call.patient else None,
+                        nurse_id=call.patient.assigned_nurse_id if call.patient else None,
+                    )
             return jsonify(
                 {
                     "voice_call_id": call.id,
@@ -239,13 +283,6 @@ def call_events():
         if not explicit_outcome and event_status in {"unanswered", "no_answer", "busy", "failed"}:
             explicit_outcome = "missed"
 
-        recording_url = (
-            payload.get("recording_url_signed")
-            or payload.get("recording_url")
-            or extras.get("recording_url_signed")
-            or extras.get("recording_url")
-            or extras.get("fallback_recording_url")
-        )
         transcript_url = (
             payload.get("transcript_file_signed")
             or payload.get("transcript_file")
@@ -255,7 +292,6 @@ def call_events():
         if not transcript and transcript_url:
             transcript = _fetch_transcript_text(transcript_url)
 
-        room_name = payload.get("room_name") or call.room_name
         if room_name and (event_name == "room_finished" or payload.get("fetch_recording")):
             try:
                 rec = current_app.extensions["heykoala_client"].get_recordings(room_name)
@@ -277,10 +313,15 @@ def call_events():
             new_slot_id=payload.get("new_slot_id"),
             llm_router=current_app.extensions["llm_router"],
             pii_redactor=current_app.extensions["pii_redactor"],
+            cloudinary_storage=current_app.extensions.get("cloudinary_storage"),
             raw_payload=payload,
         )
         db.commit()
-        invalidate_patient_cache(updated.patient_id)
+        invalidate_patient_cache(
+            updated.patient_id,
+            doctor_id=updated.patient.assigned_doctor_id if updated.patient else None,
+            nurse_id=updated.patient.assigned_nurse_id if updated.patient else None,
+        )
         return jsonify(
             {
                 "voice_call_id": updated.id,

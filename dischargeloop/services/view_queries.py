@@ -19,6 +19,7 @@ from dischargeloop.models import (
 )
 from dischargeloop.services.appointment_service import find_available_slots
 from dischargeloop.services.cache_service import get_or_set_cache
+from dischargeloop.services.cloudinary_service import is_cloudinary_recording_url
 from dischargeloop.services.scheduler_service import get_retry_policy
 from dischargeloop.services.timeline_service import get_patient_timeline
 
@@ -71,6 +72,9 @@ def serialize_call(c: VoiceCall, include_attempts: bool = True) -> dict[str, Any
         (a.duration_seconds for a in sorted_attempts if a.duration_seconds is not None),
         None,
     )
+    is_cloudinary = is_cloudinary_recording_url(c.recording_url)
+    playback_url = f"/calls/{c.id}/audio" if is_cloudinary else c.recording_url
+    recording_storage = "cloudinary" if is_cloudinary else ("external" if c.recording_url else None)
     data: dict[str, Any] = {
         "id": c.id,
         "patient_id": c.patient_id,
@@ -95,6 +99,8 @@ def serialize_call(c: VoiceCall, include_attempts: bool = True) -> dict[str, Any
         "outcome_summary": c.outcome_summary,
         "transcript": c.transcript,
         "recording_url": c.recording_url,
+        "playback_url": playback_url,
+        "recording_storage": recording_storage,
         "completed_at": _iso(c.completed_at),
     }
     if include_attempts:

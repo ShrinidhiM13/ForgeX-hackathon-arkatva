@@ -208,6 +208,17 @@
             <a href="{{ url_for('patients.patient_detail', patient_id=c.patient_id) }}" class="font-semibold text-xs text-teal-700 hover:underline">{{ c.patient.full_name }} · Outcome: {{ c.outcome or 'pending' }}</a>
             <span class="text-[11px] text-slate-500 tabular-nums">{{ c.completed_at|ist_short }}</span>
           </div>
+          {% if c.recording_url %}
+          <div class="mb-2.5 p-2.5 rounded-lg bg-white border border-slate-200">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-[11px] font-semibold text-slate-600 inline-flex items-center gap-1">{{ icon('volume_2', 'w-3.5 h-3.5 text-teal-600') }} Call Recording Audio</span>
+              {% if c.recording_storage == 'cloudinary' %}
+              <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">Private Cloud Archive</span>
+              {% endif %}
+            </div>
+            <audio controls preload="none" src="{{ c.playback_url or c.recording_url }}" class="w-full h-9"></audio>
+          </div>
+          {% endif %}
           <pre class="dl-scroll text-[11px] font-mono text-slate-700 whitespace-pre-wrap max-h-40 overflow-y-auto bg-white border border-slate-200 rounded-lg p-3">{{ c.transcript }}</pre>
         </div>
         {% endfor %}
