@@ -46,6 +46,14 @@ def format_ist_short(dt: datetime | str | None) -> str:
     return format_ist(dt, "%d %b, %I:%M %p IST")
 
 
+def format_ist_input(dt: datetime | str | None) -> str:
+    """Format a datetime (or ISO string) in IST for HTML datetime-local inputs."""
+    ist_dt = to_ist(dt)
+    if ist_dt is None:
+        return ""
+    return ist_dt.strftime("%Y-%m-%dT%H:%M")
+
+
 def format_ist_date(val: date | datetime | str | None) -> str:
     """Format a date, datetime, or ISO date string in IST."""
     if val is None or val == "":

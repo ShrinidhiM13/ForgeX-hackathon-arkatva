@@ -9,12 +9,16 @@ import requests
 from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy import select
 
-from dischargeloop.models import Appointment, CarePlanTask, VoiceCall
+from dischargeloop.models import Appointment, CallAttempt, Caregiver, CarePlanTask, Patient, VoiceCall, utcnow
 from dischargeloop.services.appointment_service import find_available_slots
 from dischargeloop.services.cache_service import invalidate_patient_cache, invalidate_slots_cache
 from dischargeloop.services.cloudinary_service import is_cloudinary_recording_url
 from dischargeloop.services.escalation_service import create_escalation
-from dischargeloop.services.heykoala_service import build_runtime_agent_config
+from dischargeloop.services.heykoala_service import (
+    build_english_call_script,
+    build_runtime_agent_config,
+    generalize_followup_category,
+)
 from dischargeloop.services.mcp_tools import (
     tool_book_appointment,
     tool_check_available_slots,
@@ -25,8 +29,63 @@ from dischargeloop.services.scheduler_service import (
     archive_call_recording_safely,
     process_call_outcome,
 )
+from dischargeloop.services.timeline_service import log_timeline_event
+from dischargeloop.timezone import format_ist
 
 webhooks_bp = Blueprint("webhooks", __name__, url_prefix="/webhooks/heykoala")
+
+
+def _normalize_digits(phone: str | None) -> str:
+    return "".join(ch for ch in (phone or "") if ch.isdigit())
+
+
+def _find_patient_by_caller_phone(db, phone: str | None) -> tuple[Patient | None, str]:
+    digits = _normalize_digits(phone)
+    if len(digits) < 7:
+        return None, "patient"
+    tail = digits[-10:]
+    for p in db.scalars(select(Patient).where(Patient.status != "discharged").order_by(Patient.id.desc())).all():
+        p_digits = _normalize_digits(p.phone)
+        if p_digits == digits or (len(p_digits) >= 10 and p_digits[-10:] == tail):
+            return p, "patient"
+    for cg in db.scalars(select(Caregiver).order_by(Caregiver.id.desc())).all():
+        c_digits = _normalize_digits(cg.phone)
+        if c_digits == digits or (len(c_digits) >= 10 and c_digits[-10:] == tail):
+            p = db.get(Patient, cg.patient_id)
+            if p:
+                return p, "caregiver"
+    return None, "patient"
+
+
+def _build_generalized_patient_schedule(db, patient_id: int) -> list[str]:
+    items: list[str] = []
+    tasks = list(
+        db.scalars(
+            select(CarePlanTask)
+            .where(
+                CarePlanTask.patient_id == patient_id,
+                CarePlanTask.approval_status == "approved",
+                CarePlanTask.status.in_(["upcoming", "scheduled", "confirmed"]),
+            )
+            .order_by(CarePlanTask.due_at.asc())
+            .limit(6)
+        ).all()
+    )
+    for t in tasks:
+        cat = generalize_followup_category(task_type=t.task_type, title=t.title)
+        items.append(f"{cat}: {format_ist(t.due_at)} [{t.status}]")
+    appts = list(
+        db.scalars(
+            select(Appointment)
+            .where(Appointment.patient_id == patient_id, Appointment.status.in_(["pending", "confirmed", "rescheduled"]))
+            .order_by(Appointment.scheduled_start.asc())
+            .limit(4)
+        ).all()
+    )
+    for a in appts:
+        cat = generalize_followup_category(appointment_type=a.appointment_type)
+        items.append(f"Booked {cat}: {format_ist(a.scheduled_start)} at {a.location or 'Hospital Clinic'} (Code {a.confirmation_code})")
+    return items
 
 
 def _resolve_voice_call(db, payload: dict[str, Any]) -> VoiceCall | None:
@@ -46,7 +105,7 @@ def _resolve_voice_call(db, payload: dict[str, Any]) -> VoiceCall | None:
         if call:
             return call
 
-    phone = payload.get("phone_number") or payload.get("to_number")
+    phone = payload.get("phone_number") or payload.get("to_number") or payload.get("caller_number") or payload.get("from_number")
     if phone:
         return db.scalars(
             select(VoiceCall)
@@ -58,30 +117,98 @@ def _resolve_voice_call(db, payload: dict[str, Any]) -> VoiceCall | None:
 
 @webhooks_bp.route("/config", methods=["POST"])
 def runtime_config():
-    """HeyKoala LiveKit agent POSTs {room_name, phone_number, metadata} to retrieve agent config."""
+    """HeyKoala LiveKit agent POSTs {room_name, phone_number, metadata} for outbound OR inbound call config."""
     payload = request.get_json(silent=True) or {}
     db = current_app.extensions["db"].get_session()
+    settings = current_app.extensions["settings"]
+    room_name = (payload.get("room_name") or "").strip() or None
     call = _resolve_voice_call(db, payload)
-    if not call:
-        return jsonify({"allow": False, "reason": "No matching active call session"}), 200
+    is_inbound = False
 
-    room_name = payload.get("room_name")
-    if room_name and not call.room_name:
-        call.room_name = room_name
+    if not call:
+        caller_phone = (
+            payload.get("phone_number")
+            or payload.get("caller_number")
+            or payload.get("from_number")
+            or payload.get("to_number")
+        )
+        patient, rec_type = _find_patient_by_caller_phone(db, caller_phone)
+        if not patient:
+            return jsonify({"allow": False, "reason": "No matching active call session or registered patient"}), 200
+
+        is_inbound = True
+        now = utcnow()
+        inbound_script = build_english_call_script(
+            patient=patient,
+            recipient_type=rec_type,
+            call_purpose="inbound_check_in",
+            is_inbound=True,
+        )
+        call = VoiceCall(
+            patient_id=patient.id,
+            recipient_type=rec_type,
+            to_number=(caller_phone or patient.phone).strip(),
+            from_number=settings.heykoala_from_number,
+            sip_trunk_id=settings.heykoala_sip_trunk_id,
+            call_purpose="inbound_check_in",
+            language="en",
+            ai_script=inbound_script,
+            scheduled_for=now,
+            status="in_progress",
+            attempt_count=1,
+            max_retries=1,
+            room_name=room_name,
+        )
+        db.add(call)
+        db.flush()
+        db.add(
+            CallAttempt(
+                voice_call_id=call.id,
+                attempt_number=1,
+                room_name=room_name,
+                status="initiated",
+                raw_payload={"direction": "inbound", "webhook_payload": payload},
+                started_at=now,
+            )
+        )
+        log_timeline_event(
+            db,
+            patient_id=patient.id,
+            event_type="call_scheduled",
+            title=f"Inbound patient check-in call connected (#{call.id})",
+            description=f"Caller {call.to_number} verified and connected to DischargeLoop voice assistant.",
+            related_entity_type="voice_call",
+            related_entity_id=call.id,
+        )
         db.commit()
+        invalidate_patient_cache(
+            patient.id,
+            doctor_id=patient.assigned_doctor_id,
+            nurse_id=patient.assigned_nurse_id,
+        )
+    else:
+        is_inbound = call.call_purpose == "inbound_check_in"
+        if room_name and not call.room_name:
+            call.room_name = room_name
+            db.commit()
 
     task = db.get(CarePlanTask, call.care_plan_task_id) if call.care_plan_task_id else None
     appt = db.get(Appointment, call.appointment_id) if call.appointment_id else None
-    appt_type = appt.appointment_type if appt else (task.task_type if task and task.task_type in {"doctor", "lab_test", "dressing"} else "doctor")
-    slots = find_available_slots(db, appointment_type=appt_type, limit=5)
+    appt_type = None if is_inbound else (
+        appt.appointment_type if appt else (task.task_type if task and task.task_type in {"doctor", "lab_test", "dressing"} else None)
+    )
+    slots = find_available_slots(db, appointment_type=appt_type, limit=8)
+    upcoming_items = _build_generalized_patient_schedule(db, call.patient_id)
 
     config = build_runtime_agent_config(
-        settings=current_app.extensions["settings"],
+        settings=settings,
         voice_call=call,
         patient=call.patient,
         task=task,
         appointment=appt,
         available_slots=slots,
+        is_inbound=is_inbound,
+        upcoming_items=upcoming_items,
     )
     return jsonify(config), 200
 

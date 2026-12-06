@@ -24,7 +24,7 @@ class MedicationItem(BaseModel):
 
 
 class ExtractedTaskItem(BaseModel):
-    task_type: Literal["appointment", "lab_test", "dressing", "medication", "follow_up"]
+    task_type: Literal["appointment", "lab_test", "dressing", "follow_up"]
     title: str
     description: str = ""
     days_after_discharge: int = Field(default=3, ge=0, le=180)
@@ -35,7 +35,7 @@ class ExtractedTaskItem(BaseModel):
 
 class DischargeExtractionSchema(BaseModel):
     diagnosis_summary: str
-    care_plan_title: str = "Post-Discharge Care Plan"
+    care_plan_title: str = "Post-Discharge Follow-Up Plan"
     medications: list[MedicationItem] = Field(default_factory=list)
     tasks: list[ExtractedTaskItem] = Field(default_factory=list)
     general_instructions: list[str] = Field(default_factory=list)
@@ -112,9 +112,12 @@ def build_discharge_extraction_graph(pii_redactor: PIIRedactor, llm_router: LLMR
 
     def extract_clinical_plan(state: DischargeGraphState) -> DischargeGraphState:
         sys_prompt = (
-            "You are a clinical discharge coordinator. Extract structured medications, "
-            "lab tests, dressing schedules, follow-up appointments, and care instructions "
-            "from the PII-redacted discharge text. Be concise and accurate."
+            "You are a hospital post-discharge follow-up scheduling coordinator. "
+            "This system is STRICTLY for scheduling follow-up appointments, diagnostic lab/sample tests, "
+            "wound dressing changes, and recovery check-ins. "
+            "Do NOT extract medications, prescriptions, drug names, dosages, or pill schedules (keep medications=[]). "
+            "Use task_type strictly from: appointment, lab_test, dressing, follow_up. "
+            "Keep task titles clean and scheduling-oriented."
         )
         user_prompt = f"Redacted Discharge Summary:\n{state['redacted_text']}"
         parsed, model_used = llm_router.invoke_structured(
@@ -132,7 +135,10 @@ def build_discharge_extraction_graph(pii_redactor: PIIRedactor, llm_router: LLMR
                 tier="opus",
                 max_tokens=1400,
             )
-        return {"extracted": parsed.model_dump(mode="json"), "model_used": model_used}
+        dumped = parsed.model_dump(mode="json")
+        # Strictly strip medication items as this platform handles follow-up scheduling only
+        dumped["medications"] = []
+        return {"extracted": dumped, "model_used": model_used}
 
     def normalize_tasks(state: DischargeGraphState) -> DischargeGraphState:
         base_date = state.get("discharge_date") or today_ist()
@@ -140,6 +146,8 @@ def build_discharge_extraction_graph(pii_redactor: PIIRedactor, llm_router: LLMR
         seen: set[tuple[str, str, int]] = set()
         normalized: list[dict[str, Any]] = []
         for item in extracted.get("tasks", []):
+            if item.get("task_type") == "medication":
+                continue
             key = (item["task_type"], item["title"].strip().lower(), int(item.get("days_after_discharge", 3)))
             if key in seen:
                 continue
@@ -158,7 +166,7 @@ def build_discharge_extraction_graph(pii_redactor: PIIRedactor, llm_router: LLMR
                     "description": item.get("description", ""),
                     "due_at": due_dt.isoformat(),
                     "reminder_hours_before": int(item.get("reminder_hours_before", 24)),
-                    "requires_call": bool(item.get("requires_call", item["task_type"] != "medication")),
+                    "requires_call": bool(item.get("requires_call", True)),
                 }
             )
         return {"normalized_tasks": normalized}

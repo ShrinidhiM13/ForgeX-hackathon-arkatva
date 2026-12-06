@@ -27,7 +27,7 @@ from dischargeloop.services.pii_redactor import PIIRedactor
 from dischargeloop.services.redis_store import RedisStore
 from dischargeloop.services.scheduler_service import schedule_calls_for_care_plan
 from dischargeloop.services.timeline_service import log_timeline_event
-from dischargeloop.timezone import today_ist
+from dischargeloop.timezone import ist_input_to_utc, today_ist
 
 
 def create_discharge_and_generate_plan(
@@ -108,9 +108,9 @@ def create_discharge_and_generate_plan(
     care_plan = CarePlan(
         patient_id=patient.id,
         discharge_summary_id=summary.id,
-        title=extracted_payload.get("care_plan_title") or "Post-Discharge Care Plan",
+        title=extracted_payload.get("care_plan_title") or "Post-Discharge Follow-Up Plan",
         summary=extracted_payload.get("diagnosis_summary") or notes or "",
-        medications_json=extracted_payload.get("medications") or [],
+        medications_json=[],
         instructions_json=extracted_payload.get("general_instructions") or [],
         status="draft",
     )
@@ -211,3 +211,91 @@ def approve_care_plan(
         nurse_id=patient.assigned_nurse_id if patient else None,
     )
     return plan, scheduled_calls
+
+
+def update_care_plan_draft(
+    session: Session,
+    *,
+    care_plan_id: int,
+    title: str | None = None,
+    summary: str | None = None,
+    task_updates: list[dict[str, Any]] | None = None,
+    new_task: dict[str, Any] | None = None,
+    remove_task_id: int | None = None,
+    actor_user_id: int | None = None,
+) -> CarePlan:
+    """Edit draft care-plan metadata, tasks, due times (IST->UTC), or add/remove tasks before approval."""
+    plan = session.get(CarePlan, care_plan_id)
+    if not plan:
+        raise ValueError(f"CarePlan {care_plan_id} not found.")
+
+    if title is not None and title.strip():
+        plan.title = title.strip()[:200]
+    if summary is not None:
+        plan.summary = summary.strip()
+
+    valid_types = {"appointment", "lab_test", "dressing", "follow_up"}
+    if task_updates:
+        task_map = {t.id: t for t in plan.tasks}
+        for upd in task_updates:
+            tid = int(upd.get("id") or 0)
+            task = task_map.get(tid)
+            if not task:
+                continue
+            if upd.get("task_type") in valid_types:
+                task.task_type = upd["task_type"]
+            if upd.get("title") and str(upd["title"]).strip():
+                task.title = str(upd["title"]).strip()[:200]
+            if "description" in upd and upd["description"] is not None:
+                task.description = str(upd["description"]).strip()
+            if upd.get("due_at_ist"):
+                task.due_at = ist_input_to_utc(str(upd["due_at_ist"]))
+            if upd.get("reminder_hours_before") is not None:
+                task.reminder_hours_before = max(0, min(168, int(upd["reminder_hours_before"])))
+            if "requires_call" in upd:
+                task.requires_call = bool(upd["requires_call"])
+
+    if new_task and str(new_task.get("title") or "").strip():
+        t_type = new_task.get("task_type") if new_task.get("task_type") in valid_types else "follow_up"
+        due_dt = (
+            ist_input_to_utc(str(new_task["due_at_ist"]))
+            if new_task.get("due_at_ist")
+            else utcnow()
+        )
+        added = CarePlanTask(
+            care_plan_id=plan.id,
+            patient_id=plan.patient_id,
+            task_type=t_type,
+            title=str(new_task["title"]).strip()[:200],
+            description=str(new_task.get("description") or "").strip(),
+            due_at=due_dt,
+            reminder_hours_before=max(0, min(168, int(new_task.get("reminder_hours_before") or 24))),
+            requires_call=bool(new_task.get("requires_call", True)),
+            approval_status="pending" if plan.status == "draft" else "approved",
+            status="upcoming",
+        )
+        session.add(added)
+
+    if remove_task_id:
+        for task in list(plan.tasks):
+            if task.id == remove_task_id:
+                session.delete(task)
+
+    log_timeline_event(
+        session,
+        patient_id=plan.patient_id,
+        event_type="task_upcoming",
+        title=f"Care plan updated: {plan.title}",
+        description="Clinician refined follow-up tasks or schedule before approval.",
+        related_entity_type="care_plan",
+        related_entity_id=plan.id,
+        actor_user_id=actor_user_id,
+    )
+    session.flush()
+    patient = session.get(Patient, plan.patient_id)
+    invalidate_patient_cache(
+        plan.patient_id,
+        doctor_id=patient.assigned_doctor_id if patient else None,
+        nurse_id=patient.assigned_nurse_id if patient else None,
+    )
+    return plan

@@ -318,6 +318,20 @@ document.addEventListener('DOMContentLoaded', () => {
         const notesInput = overlay.querySelector('[name="resolution_notes"]');
         if (notesInput) notesInput.value = btn.dataset.resolutionNotes || '';
       }
+      const callFieldMap = {
+        callScheduled: '[name="scheduled_for"]',
+        callPhone: '[name="to_number"]',
+        callRecipient: '[name="recipient_type"]',
+        callPurpose: '[name="call_purpose"]',
+        callRetries: '[name="max_retries"]',
+        callScript: '[name="ai_script"]',
+      };
+      Object.keys(callFieldMap).forEach((dataKey) => {
+        if (btn.dataset[dataKey] !== undefined) {
+          const el = overlay.querySelector(callFieldMap[dataKey]);
+          if (el) el.value = btn.dataset[dataKey] || '';
+        }
+      });
       openOverlay(overlay, btn);
     });
   });

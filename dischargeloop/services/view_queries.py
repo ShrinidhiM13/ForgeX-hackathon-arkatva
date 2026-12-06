@@ -22,6 +22,7 @@ from dischargeloop.services.cache_service import get_or_set_cache
 from dischargeloop.services.cloudinary_service import is_cloudinary_recording_url
 from dischargeloop.services.scheduler_service import get_retry_policy
 from dischargeloop.services.timeline_service import get_patient_timeline
+from dischargeloop.timezone import format_ist_input
 
 
 def _iso(dt) -> str | None:
@@ -87,7 +88,11 @@ def serialize_call(c: VoiceCall, include_attempts: bool = True) -> dict[str, Any
         "recipient_type": c.recipient_type,
         "to_number": c.to_number,
         "call_purpose": c.call_purpose,
+        "direction": "inbound" if c.call_purpose == "inbound_check_in" else "outbound",
         "scheduled_for": _iso(c.scheduled_for),
+        "scheduled_for_input": format_ist_input(c.scheduled_for),
+        "next_retry_at": _iso(c.next_retry_at),
+        "ai_script": c.ai_script,
         "created_at": _iso(c.created_at),
         "status": c.status,
         "attempt_count": c.attempt_count,

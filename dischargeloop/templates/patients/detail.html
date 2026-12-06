@@ -78,7 +78,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-base font-bold text-slate-900">Care Plans &amp; Follow-Up Tasks</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Physician-approved recovery plans, medications, and scheduled reminder tasks.</p>
+          <p class="text-xs text-slate-500 mt-0.5">Physician-approved recovery follow-ups, tests, dressings, and scheduled reminder tasks.</p>
         </div>
         {% if user.role in ('doctor', 'admin') %}
         <a href="{{ url_for('doctor.new_discharge', patient_id=patient.id) }}" class="dl-btn dl-btn-primary px-3.5 py-2 text-xs">
@@ -151,7 +151,7 @@
         {{ empty_state(
           'clipboard_check',
           'No care plans generated yet',
-          'Upload a discharge summary PDF or clinical notes to extract follow-up tasks and medications.',
+          'Upload a discharge summary PDF or clinical notes to extract follow-up appointments, tests, and dressings.',
           cta_label=('Upload Discharge Summary' if user.role in ('doctor', 'admin') else None),
           cta_href=(url_for('doctor.new_discharge', patient_id=patient.id) if user.role in ('doctor', 'admin') else None)
         ) }}
@@ -232,8 +232,8 @@
     <section role="tabpanel" data-tab-panel="calls" class="hidden space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-base font-bold text-slate-900">Outbound Voice Calls, Recordings &amp; Transcripts</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Live HeyKoala call logs, audio playback, and labeled User vs. Agent transcripts.</p>
+          <h2 class="text-base font-bold text-slate-900">Voice Calls (Outbound &amp; Inbound), Recordings &amp; Transcripts</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Scheduled reminder calls (IST), inbound check-ins, audio playback, and labeled User vs. Agent transcripts.</p>
         </div>
         <a href="{{ url_for('patients.calls_index') }}" class="dl-btn dl-btn-secondary px-3.5 py-2 text-xs">All Call Logs &rarr;</a>
       </div>
@@ -246,10 +246,28 @@
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-mono text-xs text-slate-500 tabular-nums">#{{ c.id }}</span>
                 <span class="font-bold text-slate-900">{{ c.call_purpose.replace('_', ' ')|title }}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {% if c.direction == 'inbound' %}bg-sky-50 text-sky-700 border border-sky-200{% else %}bg-slate-100 text-slate-700 border border-slate-200{% endif %}">{{ 'Inbound' if c.direction == 'inbound' else 'Outbound' }}</span>
                 <span class="text-xs text-slate-600">&rarr; {{ c.recipient_type }} (<span class="font-mono tabular-nums">{{ c.to_number }}</span>)</span>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 {{ status_badge(c.status, (c.status ~ ' · ' ~ (c.outcome or 'pending'))) }}
+                {% if c.status not in ('completed', 'exhausted') %}
+                <button
+                  type="button"
+                  data-open-drawer="edit-call-drawer"
+                  data-form-action="{{ url_for('patients.edit_call_view', call_id=c.id) }}"
+                  data-context-label="Call #{{ c.id }} · {{ patient.full_name }} ({{ c.status }})"
+                  data-call-scheduled="{{ c.scheduled_for_input }}"
+                  data-call-phone="{{ c.to_number }}"
+                  data-call-recipient="{{ c.recipient_type }}"
+                  data-call-purpose="{{ c.call_purpose }}"
+                  data-call-retries="{{ c.max_retries }}"
+                  data-call-script="{{ c.ai_script or '' }}"
+                  class="dl-btn dl-btn-secondary px-3 py-1.5 text-xs"
+                >
+                  Edit
+                </button>
+                {% endif %}
                 {% if c.status in ('scheduled', 'retry_scheduled', 'queued') %}
                 <form method="post" action="{{ url_for('patients.dispatch_call_now', call_id=c.id) }}" data-wait-msg="Dispatching outbound call #{{ c.id }}, please wait...">
                   <button class="dl-btn dl-btn-primary px-3 py-1.5 text-xs">Dispatch Now</button>
@@ -265,8 +283,12 @@
                 {% endif %}
               </div>
             </div>
-            <div class="text-xs text-slate-500 mt-2 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
-              <span>Scheduled: <strong class="text-slate-700">{{ c.scheduled_for|ist }}</strong></span>
+            <div class="text-xs text-slate-500 mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 tabular-nums">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-50 text-teal-900 border border-teal-200 font-semibold">
+                {{ icon('clock', 'w-3.5 h-3.5 text-teal-600') }}
+                <span>Scheduled: {{ c.scheduled_for|ist }}</span>
+              </span>
+              {% if c.next_retry_at and c.status == 'retry_scheduled' %}<span>Next Retry: <strong class="text-amber-800">{{ c.next_retry_at|ist }}</strong></span>{% endif %}
               {% if c.completed_at %}<span>Completed: <strong class="text-slate-700">{{ c.completed_at|ist }}</strong></span>{% endif %}
               {% if c.duration_seconds is not none %}<span>Duration: <strong class="text-slate-700">{{ c.duration_seconds }}s</strong></span>{% endif %}
               <span>Attempts: {{ c.attempt_count }}/{{ c.max_retries }}</span>
@@ -526,6 +548,59 @@
     <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">
       <button type="button" data-close-drawer class="dl-btn dl-btn-secondary px-4 py-2 text-sm">Cancel</button>
       <button type="submit" class="dl-btn dl-btn-primary px-5 py-2 text-sm">Save New Time</button>
+    </div>
+  </form>
+{% endcall %}
+
+<!-- Slide-Over Drawer: Edit Voice Call Schedule & Script -->
+{% call slide_drawer(
+  'edit-call-drawer',
+  'Edit Voice Call Schedule (IST)',
+  'Adjust scheduled IST call time, recipient number, retries, or opening greeting.',
+  icon_name='phone_call',
+  width_cls='max-w-md'
+) %}
+  <div data-dynamic-context class="mb-4 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800"></div>
+  <form method="post" action="" data-dynamic-form data-wait-msg="Updating scheduled call time (IST) and saving record, please wait..." class="space-y-4 text-sm">
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">Scheduled Date &amp; Time (IST)</label>
+      <input type="datetime-local" name="scheduled_for" required class="dl-input tabular-nums" />
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Recipient</label>
+        <select name="recipient_type" class="dl-input">
+          <option value="patient">Patient</option>
+          <option value="caregiver">Caregiver</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
+        <input name="to_number" required class="dl-input font-mono tabular-nums" />
+      </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Purpose</label>
+        <select name="call_purpose" class="dl-input">
+          <option value="appointment_reminder">Appointment Reminder</option>
+          <option value="lab_reminder">Lab Test Reminder</option>
+          <option value="dressing_reminder">Dressing Reminder</option>
+          <option value="follow_up">Follow-Up Check-In</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Max Retries</label>
+        <input type="number" name="max_retries" min="1" max="10" value="3" class="dl-input tabular-nums" />
+      </div>
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">Custom Opening Message (Privacy-Safe)</label>
+      <textarea name="ai_script" rows="3" placeholder="Leave blank to regenerate using generalized category &amp; IST time..." class="dl-input py-2 text-xs"></textarea>
+    </div>
+    <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">
+      <button type="button" data-close-drawer class="dl-btn dl-btn-secondary px-4 py-2 text-sm">Cancel</button>
+      <button type="submit" class="dl-btn dl-btn-primary px-5 py-2 text-sm">Save Call Schedule</button>
     </div>
   </form>
 {% endcall %}

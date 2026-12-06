@@ -9,7 +9,11 @@ from sqlalchemy.orm import joinedload, selectinload
 from dischargeloop.models import CarePlan, DischargeSummary, Patient
 from dischargeloop.security import can_access_patient, roles_required
 from dischargeloop.services.cache_service import invalidate_patient_cache
-from dischargeloop.services.discharge_service import approve_care_plan, create_discharge_and_generate_plan
+from dischargeloop.services.discharge_service import (
+    approve_care_plan,
+    create_discharge_and_generate_plan,
+    update_care_plan_draft,
+)
 from dischargeloop.services.view_queries import load_doctor_dashboard_data
 
 doctor_bp = Blueprint("doctor", __name__, url_prefix="/doctor")
@@ -120,15 +124,132 @@ def review_care_plan(care_plan_id: int):
     )
 
 
-@doctor_bp.route("/care-plans/<int:care_plan_id>/approve", methods=["POST"])
+def _extract_task_updates_from_form(plan: CarePlan, form) -> list[dict]:
+    updates = []
+    for t in plan.tasks:
+        title_key = f"task_title_{t.id}"
+        if title_key not in form and f"task_due_{t.id}" not in form:
+            continue
+        rem_raw = (form.get(f"task_reminder_{t.id}") or "").strip()
+        updates.append(
+            {
+                "id": t.id,
+                "task_type": (form.get(f"task_type_{t.id}") or t.task_type).strip(),
+                "title": (form.get(title_key) or t.title).strip(),
+                "description": (form.get(f"task_desc_{t.id}") or "").strip(),
+                "due_at_ist": (form.get(f"task_due_{t.id}") or "").strip(),
+                "reminder_hours_before": int(rem_raw) if rem_raw.isdigit() else t.reminder_hours_before,
+                "requires_call": f"task_requires_call_{t.id}" in form,
+            }
+        )
+    return updates
+
+
+@doctor_bp.route("/care-plans/<int:care_plan_id>/edit", methods=["POST"])
 @roles_required("doctor", "nurse", "admin")
-def approve_plan_view(care_plan_id: int):
+def edit_plan_view(care_plan_id: int):
+    db = current_app.extensions["db"].get_session()
+    plan = db.scalars(select(CarePlan).options(selectinload(CarePlan.tasks)).where(CarePlan.id == care_plan_id)).first()
+    if not plan:
+        abort(404)
+    if not can_access_patient(g.current_user, plan.patient):
+        abort(403)
+
+    try:
+        update_care_plan_draft(
+            db,
+            care_plan_id=care_plan_id,
+            title=request.form.get("care_plan_title"),
+            summary=request.form.get("care_plan_summary"),
+            task_updates=_extract_task_updates_from_form(plan, request.form),
+            actor_user_id=g.current_user.id,
+        )
+        db.commit()
+        flash("Care plan changes saved cleanly.", "success")
+    except Exception as exc:
+        db.rollback()
+        flash(f"Failed to update care plan: {exc}", "error")
+    return redirect(url_for("doctor.review_care_plan", care_plan_id=care_plan_id))
+
+
+@doctor_bp.route("/care-plans/<int:care_plan_id>/tasks/add", methods=["POST"])
+@roles_required("doctor", "nurse", "admin")
+def add_plan_task_view(care_plan_id: int):
     db = current_app.extensions["db"].get_session()
     plan = db.get(CarePlan, care_plan_id)
     if not plan:
         abort(404)
     if not can_access_patient(g.current_user, plan.patient):
         abort(403)
+
+    rem_raw = (request.form.get("reminder_hours_before") or "24").strip()
+    try:
+        update_care_plan_draft(
+            db,
+            care_plan_id=care_plan_id,
+            new_task={
+                "task_type": (request.form.get("task_type") or "follow_up").strip(),
+                "title": (request.form.get("title") or "").strip(),
+                "description": (request.form.get("description") or "").strip(),
+                "due_at_ist": (request.form.get("due_at") or "").strip(),
+                "reminder_hours_before": int(rem_raw) if rem_raw.isdigit() else 24,
+                "requires_call": bool(request.form.get("requires_call")),
+            },
+            actor_user_id=g.current_user.id,
+        )
+        db.commit()
+        flash("Added follow-up task to care plan.", "success")
+    except Exception as exc:
+        db.rollback()
+        flash(f"Failed to add task: {exc}", "error")
+    return redirect(url_for("doctor.review_care_plan", care_plan_id=care_plan_id))
+
+
+@doctor_bp.route("/care-plans/<int:care_plan_id>/tasks/<int:task_id>/delete", methods=["POST"])
+@roles_required("doctor", "nurse", "admin")
+def delete_plan_task_view(care_plan_id: int, task_id: int):
+    db = current_app.extensions["db"].get_session()
+    plan = db.scalars(select(CarePlan).options(selectinload(CarePlan.tasks)).where(CarePlan.id == care_plan_id)).first()
+    if not plan:
+        abort(404)
+    if not can_access_patient(g.current_user, plan.patient):
+        abort(403)
+
+    try:
+        update_care_plan_draft(
+            db,
+            care_plan_id=care_plan_id,
+            remove_task_id=task_id,
+            actor_user_id=g.current_user.id,
+        )
+        db.commit()
+        flash("Removed task from draft care plan.", "info")
+    except Exception as exc:
+        db.rollback()
+        flash(f"Could not remove task: {exc}", "error")
+    return redirect(url_for("doctor.review_care_plan", care_plan_id=care_plan_id))
+
+
+@doctor_bp.route("/care-plans/<int:care_plan_id>/approve", methods=["POST"])
+@roles_required("doctor", "nurse", "admin")
+def approve_plan_view(care_plan_id: int):
+    db = current_app.extensions["db"].get_session()
+    plan = db.scalars(select(CarePlan).options(selectinload(CarePlan.tasks)).where(CarePlan.id == care_plan_id)).first()
+    if not plan:
+        abort(404)
+    if not can_access_patient(g.current_user, plan.patient):
+        abort(403)
+
+    task_updates = _extract_task_updates_from_form(plan, request.form)
+    if task_updates or "care_plan_title" in request.form or "care_plan_summary" in request.form:
+        update_care_plan_draft(
+            db,
+            care_plan_id=care_plan_id,
+            title=request.form.get("care_plan_title"),
+            summary=request.form.get("care_plan_summary"),
+            task_updates=task_updates,
+            actor_user_id=g.current_user.id,
+        )
 
     task_ids = [int(tid) for tid in request.form.getlist("approved_task_ids") if tid.isdigit()]
     approved_ids = task_ids if task_ids else None

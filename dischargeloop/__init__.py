@@ -14,7 +14,7 @@ from dischargeloop.navigation import build_navigation_for_user, user_initials
 from dischargeloop.routes import register_blueprints
 from dischargeloop.routes.pwa import get_asset_version
 from dischargeloop.security import load_current_user
-from dischargeloop.timezone import format_ist, format_ist_date, format_ist_short, now_ist
+from dischargeloop.timezone import format_ist, format_ist_date, format_ist_input, format_ist_short, now_ist
 from dischargeloop.services.cloudinary_service import CloudinaryAudioStorage
 from dischargeloop.services.heykoala_service import HeyKoalaClient
 from dischargeloop.services.llm_router import LLMRouter
@@ -72,6 +72,7 @@ def create_app(
     app.jinja_env.filters["ist"] = format_ist
     app.jinja_env.filters["ist_short"] = format_ist_short
     app.jinja_env.filters["ist_date"] = format_ist_date
+    app.jinja_env.filters["ist_input"] = format_ist_input
     app.jinja_env.globals["asset_version"] = get_asset_version()
 
     @app.before_request

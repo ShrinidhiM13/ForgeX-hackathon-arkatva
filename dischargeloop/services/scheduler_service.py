@@ -218,6 +218,28 @@ def enqueue_due_calls(
     return enqueued
 
 
+def _is_local_url(url: str | None) -> bool:
+    u = (url or "").strip().lower()
+    return u.startswith(("http://localhost", "http://127.0.0.1"))
+
+
+def _resolve_dispatch_webhook_url(settings: Settings, voice_call_id: int) -> str:
+    webhook_url = settings.heykoala_webhook_url
+    if _is_local_url(webhook_url) and has_app_context():
+        try:
+            from flask import has_request_context, request
+
+            if has_request_context():
+                req_root = request.url_root.rstrip("/")
+                if not _is_local_url(req_root):
+                    webhook_url = f"{req_root}/webhooks/heykoala/config"
+        except Exception:
+            pass
+    if "?" not in webhook_url:
+        webhook_url = f"{webhook_url}?voice_call_id={voice_call_id}"
+    return webhook_url
+
+
 def dispatch_single_call(
     session: Session,
     *,
@@ -239,9 +261,7 @@ def dispatch_single_call(
     session.commit()
 
     try:
-        webhook_url = settings.heykoala_webhook_url
-        if "?" not in webhook_url:
-            webhook_url = f"{webhook_url}?voice_call_id={voice_call.id}"
+        webhook_url = _resolve_dispatch_webhook_url(settings, voice_call.id)
         result_payload = heykoala_client.make_phone_call(
             to_numbers=[voice_call.to_number],
             webhook_url=webhook_url,
@@ -518,6 +538,11 @@ def process_call_outcome(
         latest_attempt.ended_at = utcnow()
 
     if outcome == "missed":
+        if voice_call.call_purpose == "inbound_check_in":
+            voice_call.status = "completed"
+            voice_call.outcome_summary = "Inbound caller disconnected before conversation."
+            voice_call.completed_at = utcnow()
+            return voice_call
         handle_failed_attempt(
             session,
             voice_call=voice_call,
@@ -799,10 +824,19 @@ def run_scheduler_tick(app) -> dict[str, int]:
 
 
 def start_background_scheduler(app) -> BackgroundScheduler | None:
-    """Start APScheduler when enabled (local/worker mode)."""
+    """Start APScheduler when enabled and webhook endpoint is publicly routable."""
+    import os
+
     settings: Settings = app.extensions["settings"]
     if not settings.enable_scheduler:
         return None
+    if _is_local_url(settings.heykoala_webhook_url) and settings.mysql_host not in {"localhost", "127.0.0.1"}:
+        if os.getenv("ENABLE_SCHEDULER", "").lower() not in {"1", "true", "yes"}:
+            logger.warning(
+                "Skipping background APScheduler: HEYKOALA_WEBHOOK_URL points to localhost while using remote DB "
+                "(prevents local process from dispatching silent calls without a public webhook)."
+            )
+            return None
     from apscheduler.schedulers.background import BackgroundScheduler
 
     scheduler = BackgroundScheduler(daemon=True)

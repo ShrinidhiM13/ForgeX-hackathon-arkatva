@@ -45,6 +45,7 @@ from dischargeloop.services.cache_service import (
     invalidate_slots_cache,
 )
 from dischargeloop.services.cloudinary_service import CloudinaryAudioStorage
+from dischargeloop.services.heykoala_service import build_english_call_script
 from dischargeloop.services.scheduler_service import (
     dispatch_single_call,
     sync_call_recording_and_transcript,
@@ -57,7 +58,7 @@ from dischargeloop.services.view_queries import (
     serialize_call,
     serialize_patient,
 )
-from dischargeloop.timezone import ist_input_to_utc, today_ist
+from dischargeloop.timezone import format_ist, ist_input_to_utc, today_ist
 
 patients_bp = Blueprint("patients", __name__)
 
@@ -391,6 +392,79 @@ def calls_index():
 
     calls = get_or_set_cache(cache_key, 180, _fetch)
     return render_template("calls/index.html", user=user, calls=calls)
+
+
+@patients_bp.route("/calls/<int:call_id>/edit", methods=["POST"])
+@roles_required("admin", "doctor", "nurse")
+def edit_call_view(call_id: int):
+    db = current_app.extensions["db"].get_session()
+    call = db.get(VoiceCall, call_id)
+    if not call:
+        abort(404)
+    if not can_access_patient(g.current_user, call.patient):
+        abort(403)
+    if call.status in {"completed", "exhausted"}:
+        flash("Completed or exhausted calls cannot be rescheduled.", "error")
+        return redirect(request.referrer or url_for("patients.calls_index"))
+
+    try:
+        sched_raw = (request.form.get("scheduled_for") or "").strip()
+        if sched_raw:
+            new_dt = ist_input_to_utc(sched_raw)
+            call.scheduled_for = new_dt
+            if call.status == "retry_scheduled":
+                call.next_retry_at = new_dt
+                call.status = "scheduled"
+
+        phone = (request.form.get("to_number") or "").replace(" ", "").strip()
+        if phone:
+            call.to_number = phone
+
+        rec_type = (request.form.get("recipient_type") or "").strip()
+        if rec_type in {"patient", "caregiver"}:
+            call.recipient_type = rec_type
+
+        purpose = (request.form.get("call_purpose") or "").strip()
+        if purpose in {"appointment_reminder", "lab_reminder", "dressing_reminder", "follow_up"}:
+            call.call_purpose = purpose
+
+        retries_raw = (request.form.get("max_retries") or "").strip()
+        if retries_raw.isdigit():
+            call.max_retries = max(1, min(10, int(retries_raw)))
+
+        script = (request.form.get("ai_script") or "").strip()
+        if script:
+            call.ai_script = script
+        else:
+            call.ai_script = build_english_call_script(
+                patient=call.patient,
+                recipient_type=call.recipient_type,
+                call_purpose=call.call_purpose,
+                task=call.task,
+                appointment=call.appointment,
+            )
+
+        log_timeline_event(
+            db,
+            patient_id=call.patient_id,
+            event_type="call_scheduled",
+            title=f"Voice call #{call.id} updated",
+            description=f"Scheduled for {format_ist(call.scheduled_for)} to {call.to_number} ({call.recipient_type}).",
+            related_entity_type="voice_call",
+            related_entity_id=call.id,
+            actor_user_id=g.current_user.id,
+        )
+        db.commit()
+        invalidate_patient_cache(
+            call.patient_id,
+            doctor_id=call.patient.assigned_doctor_id if call.patient else None,
+            nurse_id=call.patient.assigned_nurse_id if call.patient else None,
+        )
+        flash(f"Updated Call #{call.id} schedule ({format_ist(call.scheduled_for)}).", "success")
+    except Exception as exc:
+        db.rollback()
+        flash(f"Failed to update Call #{call_id}: {exc}", "error")
+    return redirect(request.referrer or url_for("patients.calls_index"))
 
 
 @patients_bp.route("/calls/<int:call_id>/dispatch", methods=["POST"])

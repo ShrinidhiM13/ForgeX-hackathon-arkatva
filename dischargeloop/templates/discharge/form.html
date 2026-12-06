@@ -7,7 +7,7 @@
 {% if not care_plan %}
 {% call page_header(
   'Upload or Enter Discharge Summary',
-  'Upload a hospital discharge PDF or enter clinical notes to draft a structured post-discharge care plan for review.',
+  'Upload a hospital discharge PDF or enter summary notes to draft structured follow-up schedules (appointments, tests, dressings) for review.',
   breadcrumbs=[('Doctor Workspace', url_for('doctor.dashboard')), ('New Discharge Summary', None)]
 ) %}
   <a href="{{ url_for('patients.list_patients') }}" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">
@@ -17,7 +17,7 @@
 {% endcall %}
 
 <div class="max-w-3xl dl-card p-6 sm:p-8">
-  <form method="post" enctype="multipart/form-data" data-wait-msg="Extracting structured clinical care plan from discharge summary, please wait..." class="space-y-5 text-sm">
+  <form method="post" enctype="multipart/form-data" data-wait-msg="Extracting follow-up appointments, tests, and dressing schedules (excluding prescriptions), please wait..." class="space-y-5 text-sm">
     <div>
       <label class="block font-semibold text-slate-700 mb-1.5">Patient *</label>
       <select name="patient_id" required class="dl-input">
@@ -33,23 +33,23 @@
     </div>
 
     <div>
-      <label class="block font-semibold text-slate-700 mb-1.5">Or Enter Discharge Summary Notes</label>
-      <textarea name="raw_text" rows="8" placeholder="Diagnosis, discharge medications, lab tests, wound dressing schedule, and follow-up visit instructions..." class="dl-input min-h-[180px] py-3"></textarea>
+      <label class="block font-semibold text-slate-700 mb-1.5">Or Enter Discharge Follow-Up Instructions</label>
+      <textarea name="raw_text" rows="8" placeholder="Follow-up doctor consultations, diagnostic lab tests (e.g., blood/urine/swab tests), wound dressing schedule, and home sample collection instructions..." class="dl-input min-h-[180px] py-3"></textarea>
     </div>
 
     <div>
       <label class="block font-semibold text-slate-700 mb-1.5">Additional Clinician Notes</label>
-      <input name="notes" placeholder="Optional clinical observations or priority reminders" class="dl-input" />
+      <input name="notes" placeholder="Optional clinical observations or priority follow-up timing" class="dl-input" />
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200">
       <span class="inline-flex items-center gap-1.5 text-xs text-slate-500">
         {{ icon('shield_check', 'w-4 h-4 text-teal-600') }}
-        <span>Patient identifiers are protected automatically during processing</span>
+        <span>Patient identifiers and clinical privacy guardrails are enforced automatically</span>
       </span>
       <button type="submit" class="dl-btn dl-btn-primary px-5 py-2.5 text-sm">
         {{ icon('sparkles', 'w-4 h-4') }}
-        <span>Generate Draft Care Plan</span>
+        <span>Generate Follow-Up Plan</span>
       </button>
     </div>
   </form>
@@ -66,62 +66,161 @@
 
 <div class="space-y-6">
   <div class="dl-card p-6 sm:p-8">
-    {% if care_plan.summary %}
-    <div class="mb-6 pb-5 border-b border-slate-100">
-      <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Clinical Summary</div>
-      <p class="text-sm text-slate-700 leading-relaxed">{{ care_plan.summary }}</p>
-    </div>
-    {% endif %}
-
-    {% if care_plan.medications_json %}
-    <div class="mb-6">
-      <h2 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
-        {{ icon('pill', 'w-4 h-4 text-teal-600') }}
-        <span>Extracted Medications</span>
-      </h2>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-        {% for m in care_plan.medications_json %}
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-          <div class="font-bold text-slate-900">{{ m.name }} {{ m.dosage }}</div>
-          <div class="text-slate-600 mt-0.5">{{ m.frequency }} {% if m.duration_days %}· {{ m.duration_days }} days{% endif %}</div>
-        </div>
-        {% endfor %}
+    <div class="mb-5 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-xs text-teal-900 flex items-start gap-2.5">
+      <span class="mt-0.5 text-teal-700">{{ icon('clock', 'w-4 h-4') }}</span>
+      <div>
+        <strong class="font-semibold">How Call Timing Works:</strong>
+        Each enabled task schedules a polite reminder call at <span class="font-semibold">Due Time (IST) minus Reminder Lead Hours</span> (or immediately if that time has already passed). Edit any title, category, due date/time, or lead time below before approving. Voice calls only disclose patient name, ID, and generalized test/visit category.
       </div>
     </div>
-    {% endif %}
 
-    <form method="post" action="{{ url_for('doctor.approve_plan_view', care_plan_id=care_plan.id) }}" data-wait-msg="Approving care plan and auto-scheduling IST reminder calls, please wait...">
+    <form method="post" action="{{ url_for('doctor.approve_plan_view', care_plan_id=care_plan.id) }}" data-wait-msg="Saving care plan and scheduling IST voice reminders, please wait...">
+      <div class="grid grid-cols-1 gap-4 mb-6 pb-5 border-b border-slate-100 text-sm">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Care Plan Title</label>
+          <input name="care_plan_title" value="{{ care_plan.title }}" {% if care_plan.status != 'draft' %}readonly{% endif %} class="dl-input font-semibold" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Plan Summary</label>
+          <textarea name="care_plan_summary" rows="2" {% if care_plan.status != 'draft' %}readonly{% endif %} class="dl-input py-2 text-xs">{{ care_plan.summary or '' }}</textarea>
+        </div>
+      </div>
+
       <h2 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
         {{ icon('clipboard_check', 'w-4 h-4 text-teal-600') }}
-        <span>Follow-Up Tasks (Select tasks to approve &amp; schedule reminders)</span>
+        <span>Follow-Up Tasks (Edit &amp; select tasks to approve and schedule calls)</span>
       </h2>
-      <div class="space-y-2.5 mb-6">
+
+      <div class="space-y-3 mb-6">
         {% for task in care_plan.tasks %}
-        <label class="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 text-sm cursor-pointer transition">
-          <input type="checkbox" name="approved_task_ids" value="{{ task.id }}" checked class="mt-1 rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
-          <div class="flex-1 min-w-0">
-            <div class="font-semibold text-slate-900">
-              <span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 text-xs font-bold uppercase mr-1">{{ task.task_type }}</span>
-              {{ task.title }}
+        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <label class="inline-flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+              <input type="checkbox" name="approved_task_ids" value="{{ task.id }}" {% if task.approval_status != 'rejected' %}checked{% endif %} class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
+              <span>Include Task #{{ loop.index }}</span>
+            </label>
+            <div class="flex items-center gap-2">
+              {{ status_badge(task.approval_status) }}
+              {% if care_plan.status == 'draft' %}
+              <button
+                type="submit"
+                formaction="{{ url_for('doctor.delete_plan_task_view', care_plan_id=care_plan.id, task_id=task.id) }}"
+                formnovalidate
+                data-keep-icon="true"
+                class="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold transition"
+              >
+                Remove
+              </button>
+              {% endif %}
             </div>
-            <div class="text-xs text-slate-600 mt-1 tabular-nums">{{ task.description }} · Due {{ task.due_at|ist }} · Voice Reminder: {{ 'Yes' if task.requires_call else 'No' }}</div>
           </div>
-          {{ status_badge(task.approval_status) }}
-        </label>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div class="md:col-span-3">
+              <label class="block font-semibold text-slate-600 mb-1">Category</label>
+              <select name="task_type_{{ task.id }}" class="dl-input text-xs">
+                {% for val, lbl in [('appointment', 'Doctor Visit'), ('lab_test', 'Lab Test'), ('dressing', 'Wound Dressing'), ('follow_up', 'Follow-Up Check-In')] %}
+                <option value="{{ val }}" {% if task.task_type == val %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="md:col-span-5">
+              <label class="block font-semibold text-slate-600 mb-1">Task Title</label>
+              <input name="task_title_{{ task.id }}" value="{{ task.title }}" required class="dl-input text-xs font-semibold" />
+            </div>
+            <div class="md:col-span-4">
+              <label class="block font-semibold text-slate-600 mb-1">Due Date &amp; Time (IST)</label>
+              <input type="datetime-local" name="task_due_{{ task.id }}" value="{{ task.due_at|ist_input }}" class="dl-input text-xs tabular-nums" />
+            </div>
+            <div class="md:col-span-6">
+              <label class="block font-semibold text-slate-600 mb-1">Scheduling Notes</label>
+              <input name="task_desc_{{ task.id }}" value="{{ task.description or '' }}" placeholder="Optional clinic room or notes" class="dl-input text-xs" />
+            </div>
+            <div class="md:col-span-3">
+              <label class="block font-semibold text-slate-600 mb-1">Remind Before (Hours)</label>
+              <input type="number" name="task_reminder_{{ task.id }}" min="0" max="168" value="{{ task.reminder_hours_before }}" class="dl-input text-xs tabular-nums" />
+            </div>
+            <div class="md:col-span-3 flex items-end pb-2">
+              <label class="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                <input type="checkbox" name="task_requires_call_{{ task.id }}" value="1" {% if task.requires_call %}checked{% endif %} class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
+                <span>Schedule Voice Call</span>
+              </label>
+            </div>
+          </div>
+        </div>
+        {% else %}
+        <div class="p-4 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 text-center">
+          No follow-up tasks yet. Add one below before approving.
+        </div>
         {% endfor %}
       </div>
 
       {% if care_plan.status == 'draft' %}
-      <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200">
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
         <a href="{{ url_for('patients.patient_detail', patient_id=care_plan.patient_id) }}" class="text-xs font-semibold text-slate-600 hover:text-slate-900">Cancel &amp; Return to Patient</a>
-        <button type="submit" class="dl-btn dl-btn-primary px-5 py-2.5 text-sm">
-          {{ icon('check_circle', 'w-4 h-4') }}
-          <span>Approve Care Plan &amp; Auto-Schedule Voice Calls</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button
+            type="submit"
+            formaction="{{ url_for('doctor.edit_plan_view', care_plan_id=care_plan.id) }}"
+            class="dl-btn dl-btn-secondary px-4 py-2.5 text-sm"
+          >
+            <span>Save Draft Changes</span>
+          </button>
+          <button type="submit" class="dl-btn dl-btn-primary px-5 py-2.5 text-sm">
+            {{ icon('check_circle', 'w-4 h-4') }}
+            <span>Approve Care Plan &amp; Auto-Schedule Voice Calls</span>
+          </button>
+        </div>
       </div>
       {% endif %}
     </form>
   </div>
+
+  {% if care_plan.status == 'draft' %}
+  <div class="dl-card p-6 sm:p-8">
+    <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
+      {{ icon('plus', 'w-4 h-4 text-teal-600') }}
+      <span>Add Custom Follow-Up Task</span>
+    </h3>
+    <form method="post" action="{{ url_for('doctor.add_plan_task_view', care_plan_id=care_plan.id) }}" data-wait-msg="Adding follow-up task to draft care plan..." class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+      <div class="md:col-span-3">
+        <label class="block font-semibold text-slate-600 mb-1">Category *</label>
+        <select name="task_type" class="dl-input text-xs">
+          <option value="appointment">Doctor Visit</option>
+          <option value="lab_test">Lab Test</option>
+          <option value="dressing">Wound Dressing</option>
+          <option value="follow_up">Follow-Up Check-In</option>
+        </select>
+      </div>
+      <div class="md:col-span-5">
+        <label class="block font-semibold text-slate-600 mb-1">Title *</label>
+        <input name="title" required placeholder="e.g. Repeat Blood Test or OPD Review" class="dl-input text-xs" />
+      </div>
+      <div class="md:col-span-4">
+        <label class="block font-semibold text-slate-600 mb-1">Due Date &amp; Time (IST) *</label>
+        <input type="datetime-local" name="due_at" required class="dl-input text-xs tabular-nums" />
+      </div>
+      <div class="md:col-span-6">
+        <label class="block font-semibold text-slate-600 mb-1">Notes</label>
+        <input name="description" placeholder="Optional clinic wing or instruction" class="dl-input text-xs" />
+      </div>
+      <div class="md:col-span-3">
+        <label class="block font-semibold text-slate-600 mb-1">Remind Before (Hours)</label>
+        <input type="number" name="reminder_hours_before" min="0" max="168" value="24" class="dl-input text-xs tabular-nums" />
+      </div>
+      <div class="md:col-span-3 flex items-end justify-between gap-2 pb-1">
+        <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+          <input type="checkbox" name="requires_call" value="1" checked class="rounded border-slate-300 text-teal-600" />
+          <span>Voice Call</span>
+        </label>
+        <button type="submit" class="dl-btn dl-btn-secondary px-3.5 py-2 text-xs">
+          {{ icon('plus', 'w-3.5 h-3.5') }}
+          <span>Add Task</span>
+        </button>
+      </div>
+    </form>
+  </div>
+  {% endif %}
 </div>
 {% endif %}
 {% endblock %}
