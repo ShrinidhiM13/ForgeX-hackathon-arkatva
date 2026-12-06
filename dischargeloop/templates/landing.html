@@ -410,9 +410,16 @@
         <a href="#for-hospitals" class="font-body text-body-sm text-on-surface-muted hover:text-primary">For Hospitals</a>
       </div>
 
-      <p class="font-body text-body-sm text-on-surface-muted">
-        &copy; 2026 DischargeLoop. Designed for hospitals. Built around patients.
-      </p>
+      <div class="text-left md:text-right">
+        <p class="font-body text-body-sm text-on-surface-muted">
+          &copy; 2026 DischargeLoop. Designed for hospitals. Built around patients.
+        </p>
+        {% if build_info and build_info.commit_id %}
+        <p class="font-body text-xs text-on-surface-muted tabular-nums mt-1" data-build-commit="{{ build_info.commit_id }}" title="Commit {{ build_info.commit_sha or build_info.commit_id }}">
+          Commit <span class="font-semibold text-on-surface">{{ build_info.commit_id }}</span>{% if build_info.committed_at_ist %} &middot; {{ build_info.committed_at_ist }}{% endif %}
+        </p>
+        {% endif %}
+      </div>
     </div>
   </footer>
 

@@ -191,9 +191,15 @@
 
       <!-- Footer Note -->
       <footer class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-outline-subtle shrink-0">
-        <span class="font-body text-body-sm text-on-surface-muted">
-          &copy; 2026 DischargeLoop
-        </span>
+        <div class="flex flex-wrap items-center gap-2 font-body text-body-sm text-on-surface-muted">
+          <span>&copy; 2026 DischargeLoop</span>
+          {% if build_info and build_info.commit_id %}
+          <span aria-hidden="true">&middot;</span>
+          <span class="font-body text-xs text-on-surface-muted tabular-nums" data-build-commit="{{ build_info.commit_id }}" title="Commit {{ build_info.commit_sha or build_info.commit_id }}">
+            {{ build_info.commit_id }}{% if build_info.committed_at_ist %} &middot; {{ build_info.committed_at_ist }}{% endif %}
+          </span>
+          {% endif %}
+        </div>
         <span class="font-body text-body-sm text-on-surface-muted">
           Need hospital access? <a href="{{ url_for('auth.landing') }}#demo-request" class="text-primary font-medium hover:underline">Request a Demo</a>
         </span>

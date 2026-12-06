@@ -6,6 +6,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy import select, text
 from sqlalchemy.orm import joinedload, selectinload
 
+from dischargeloop.build_info import get_build_info
 from dischargeloop.models import (
     Appointment,
     CarePlan,
@@ -55,7 +56,14 @@ def health():
     except Exception:
         redis_ok = False
     status_code = 200 if (db_ok and redis_ok) else 503
-    return jsonify({"status": "ok" if status_code == 200 else "degraded", "db": db_ok, "redis": redis_ok}), status_code
+    build = get_build_info()
+    return jsonify({
+        "status": "ok" if status_code == 200 else "degraded",
+        "db": db_ok,
+        "redis": redis_ok,
+        "commit_id": build.get("commit_id") or None,
+        "committed_at_ist": build.get("committed_at_ist") or None,
+    }), status_code
 
 
 @api_bp.route("/patients", methods=["GET", "POST"])

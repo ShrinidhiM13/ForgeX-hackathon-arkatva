@@ -8,6 +8,7 @@ from typing import Any
 
 from flask import Flask, g, render_template, request
 
+from dischargeloop.build_info import get_build_info
 from dischargeloop.config import Settings, load_settings
 from dischargeloop.db import DatabaseManager
 from dischargeloop.navigation import build_navigation_for_user, user_initials
@@ -121,6 +122,7 @@ def create_app(
             "navigation_sections": build_navigation_for_user(user, request.endpoint),
             "now_ist_str": format_ist(now_ist()),
             "asset_version": get_asset_version(),
+            "build_info": get_build_info(),
         }
 
     @app.teardown_appcontext

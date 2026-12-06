@@ -226,9 +226,14 @@
             {{ icon('shield_check', 'w-4 h-4 text-teal-600') }}
             <span>PII Redacted Before AI · Encrypted Clinical Session · Timezone: Asia/Kolkata (IST)</span>
           </div>
-          <div class="flex items-center gap-4">
+          <div class="flex flex-wrap items-center gap-4">
             <a href="{{ url_for('auth.landing') }}" class="hover:text-slate-900 transition">Product Overview</a>
             <span class="tabular-nums">DischargeLoop Care OS</span>
+            {% if build_info and build_info.commit_id %}
+            <span class="font-mono text-[11px] text-slate-400 tabular-nums" data-build-commit="{{ build_info.commit_id }}" title="Commit {{ build_info.commit_sha or build_info.commit_id }}">
+              {{ build_info.commit_id }}{% if build_info.committed_at_ist %} &middot; {{ build_info.committed_at_ist }}{% endif %}
+            </span>
+            {% endif %}
           </div>
         </div>
       </footer>
