@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 from pydantic import BaseModel
@@ -41,17 +42,24 @@ class LLMRouter:
     def _build_client(self, model_name: str, temperature: float, max_tokens: int) -> ChatOpenAI:
         from langchain_openai import ChatOpenAI
 
-        return ChatOpenAI(
-            model=model_name,
-            base_url=self.settings.openai_base_url,
-            api_key=self.settings.openai_api_key,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            default_headers={
+        kwargs: dict[str, Any] = {
+            "model": model_name,
+            "base_url": self.settings.openai_base_url,
+            "api_key": self.settings.openai_api_key,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "default_headers": {
                 "HTTP-Referer": self.settings.app_base_url,
                 "X-Title": "DischargeLoop",
             },
-        )
+        }
+        if "openrouter.ai" in (self.settings.openai_base_url or "").lower():
+            provider_prefs: dict[str, Any] = {"data_collection": "deny"}
+            if os.getenv("OPENROUTER_REQUIRE_ZDR", "").lower() in {"1", "true", "yes"}:
+                provider_prefs["zdr"] = True
+            kwargs["extra_body"] = {"provider": provider_prefs}
+
+        return ChatOpenAI(**kwargs)
 
     @staticmethod
     def _cache_key(prefix: str, model_name: str, system_prompt: str, user_prompt: str) -> str:

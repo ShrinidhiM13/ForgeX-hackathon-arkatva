@@ -1,4 +1,4 @@
-"""HeyKoala Voice API integration (outbound/inbound English calls, privacy guardrails, IST prompts & transcripts)."""
+"""HeyKoala Voice API integration (outbound/inbound English calls, privacy guardrails, SOS checks & transcripts)."""
 
 from __future__ import annotations
 
@@ -53,6 +53,18 @@ _URINE_KEYWORDS = ("urine", "urinalysis", "microalbumin", "urine culture")
 _SWAB_KEYWORDS = ("swab", "throat", "nasal", "sputum", "stool", "culture", "pcr", "smear")
 _IMAGING_KEYWORDS = ("x-ray", "xray", "mri", "ct ", "ct-", "scan", "ultrasound", "usg", "echo", "ecg", "ekg", "imaging")
 
+_SOS_GENERALIZATION_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("fever", "temp", "chills", "pyrexia", "rigor"), "fever or chills"),
+    (("pain", "ache", "sore", "cramp", "tender", "discomfort"), "new or worsening pain"),
+    (("bleed", "hemorrhage", "haemorrhage", "blood loss", "oozing blood"), "unusual bleeding"),
+    (("redness", "swelling", "pus", "oozing", "discharge", "wound", "incision", "stitch"), "wound swelling, redness, or discharge"),
+    (("breath", "dyspnea", "chest", "wheez", "suffocat", "tightness"), "shortness of breath or chest discomfort"),
+    (("dizz", "faint", "lighthead", "giddy", "syncope", "weakness"), "dizziness, fainting, or unusual weakness"),
+    (("vomit", "nausea", "unable to eat", "unable to drink", "keep fluids"), "persistent nausea or vomiting"),
+    (("urin", "dysuria", "burning", "retention"), "pain or difficulty passing urine"),
+    (("numb", "confus", "slur", "vision", "blurred", "seizure"), "sudden weakness, numbness, or confusion"),
+)
+
 
 def generalize_followup_category(
     *,
@@ -66,6 +78,8 @@ def generalize_followup_category(
     raw_type = (appointment_type or task_type or "").lower()
     purpose = (call_purpose or "").lower()
 
+    if purpose == "sos_check_in" or (raw_type == "follow_up" and any(k in combined for k in ("sos", "symptom", "periodic recovery"))):
+        return "Periodic Recovery & Symptom Check-In"
     if any(k in combined for k in _URINE_KEYWORDS):
         return "Home Urine Sample Collection" if "home" in combined else "Urine Test"
     if any(k in combined for k in _SWAB_KEYWORDS):
@@ -86,6 +100,41 @@ def generalize_followup_category(
     if purpose == "inbound_check_in":
         return "Post-Discharge Recovery Check-In"
     return "Post-Discharge Follow-Up Check-In"
+
+
+def generalize_sos_symptom(raw_symptom: str | None) -> str:
+    """Map clinical SOS warning strings into safe, non-identifying patient symptom phrases."""
+    text = f" {raw_symptom or ''} ".lower()
+    if not text.strip():
+        return ""
+    for keywords, safe_label in _SOS_GENERALIZATION_RULES:
+        if any(k in text for k in keywords):
+            return safe_label
+    return "any new discomfort or symptoms getting worse"
+
+
+def generalize_sos_symptoms(raw_symptoms: list[str] | None) -> list[str]:
+    """Deduplicate and sanitize SOS warning signs so no sensitive diagnosis or lab panel words leak."""
+    if not raw_symptoms:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw_symptoms:
+        safe = generalize_sos_symptom(str(item))
+        if safe and safe not in seen:
+            seen.add(safe)
+            out.append(safe)
+    return out
+
+
+def _format_sos_phrase(safe_symptoms: list[str]) -> str:
+    if not safe_symptoms:
+        return "fever, worsening pain, swelling, or any other symptoms getting worse"
+    if len(safe_symptoms) == 1:
+        return safe_symptoms[0]
+    if len(safe_symptoms) == 2:
+        return f"{safe_symptoms[0]} or {safe_symptoms[1]}"
+    return ", ".join(safe_symptoms[:-1]) + f", or {safe_symptoms[-1]}"
 
 
 def _resolve_public_base_url(settings: Settings) -> str:
@@ -180,17 +229,27 @@ def build_english_call_script(
     task: CarePlanTask | None = None,
     appointment: Appointment | None = None,
     is_inbound: bool = False,
+    sos_symptoms: list[str] | None = None,
 ) -> str:
     """Generate a warm, privacy-safe English greeting using only patient name and generalized category in IST."""
     greeting_target = (
         f"caregiver for {patient.full_name}" if recipient_type == "caregiver" else patient.full_name
     )
+    safe_sos = generalize_sos_symptoms(sos_symptoms)
 
     if is_inbound:
         return (
             f"Hello {greeting_target}, thank you so much for calling our DischargeLoop Hospital Care Team. "
             f"We truly care about how you are feeling during your recovery at home. "
             f"How are you doing today, and which upcoming follow-up or test schedule can I check for you?"
+        )
+
+    if call_purpose == "sos_check_in":
+        sos_phrase = _format_sos_phrase(safe_sos)
+        return (
+            f"Hello {greeting_target}, this is the DischargeLoop Hospital Care Team calling for your scheduled recovery and symptom check-in. "
+            f"We genuinely care about how you're feeling at home. "
+            f"Are you resting comfortably today, or have you noticed any symptoms getting worse — such as {sos_phrase} — or any new problems at all?"
         )
 
     if appointment is not None:
@@ -213,6 +272,12 @@ def build_english_call_script(
             title=task.title,
             call_purpose=call_purpose,
         )
+        if category == "Periodic Recovery & Symptom Check-In":
+            sos_phrase = _format_sos_phrase(safe_sos)
+            return (
+                f"Hello {greeting_target}, this is the DischargeLoop Hospital Care Team calling for your scheduled recovery check-in. "
+                f"How are you feeling at home today, and have you experienced any {sos_phrase} or any symptoms getting worse?"
+            )
         return (
             f"Hello {greeting_target}, this is the DischargeLoop Hospital Care Team checking in on how you're feeling at home. "
             f"This is a warm reminder for your scheduled {category} on {when_str}. "
@@ -237,8 +302,9 @@ def build_runtime_agent_config(
     available_slots: list[AppointmentSlot],
     is_inbound: bool = False,
     upcoming_items: list[str] | None = None,
+    sos_symptoms: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Build privacy-guarded HeyKoala runtime agent config JSON using IST and auto-hangup instructions."""
+    """Build privacy-guarded HeyKoala runtime agent config JSON using IST, SOS symptom check & auto-hangup."""
     slot_summary = "\n".join(
         f"- Slot #{s.id}: {generalize_followup_category(appointment_type=s.slot_type)} on "
         f"{format_ist(s.slot_start, '%a %d %b %Y, %I:%M %p IST')} at {s.location}"
@@ -265,6 +331,13 @@ def build_runtime_agent_config(
 
     upcoming_block = "\n".join(f"- {item}" for item in upcoming_items) if upcoming_items else "- None additional"
     direction_label = "Inbound Patient Checking Call" if is_inbound else "Outbound Hospital Follow-Up Call"
+    safe_sos = generalize_sos_symptoms(sos_symptoms)
+    sos_phrase = _format_sos_phrase(safe_sos)
+    sos_bullet = (
+        ", ".join(safe_sos)
+        if safe_sos
+        else "fever or chills, new or worsening pain, swelling, dizziness, or any symptom getting worse"
+    )
 
     system_prompt = (
         "You are DischargeLoop's warm, deeply caring, English-only post-discharge care companion calling on behalf of the hospital care team in India.\n"
@@ -273,19 +346,29 @@ def build_runtime_agent_config(
         f"Follow-Up Category: {task_category}\n"
         f"Current Appointment Summary: {appt_details}\n"
         f"Current Follow-Up Summary: {task_details}\n"
+        f"Generalized SOS Warning Signs to Check Gently: {sos_bullet}\n"
         f"Other Approved Schedule Categories for This Patient:\n{upcoming_block}\n"
         f"Verified Available Schedule Slots (IST):\n{slot_summary}\n"
         "STRICT PRIVACY & CLINICAL GUARDRAILS:\n"
-        "1. Minimum-Necessary Access ONLY: You ONLY know Patient Name, Patient ID, and generalized follow-up categories (such as Blood Test, Urine Test, Swab / Sample Test, Lab Test, Dressing & Wound Care Visit, Doctor Follow-Up Visit, Home Sample Collection). Never invent or mention specific blood/lab assay names, pathology terms, diagnoses, medications, prescriptions, MRN, address, email, or hospital patient counts.\n"
+        "1. Minimum-Necessary Access ONLY: You ONLY know Patient Name, Patient ID, generalized follow-up categories (Blood Test, Urine Test, Swab / Sample Test, Lab Test, Dressing & Wound Care Visit, Doctor Follow-Up Visit, Home Sample Collection, Periodic Recovery & Symptom Check-In), and the safe SOS check-in categories listed above. Never invent or mention specific blood/lab assay names, pathology terms, diagnoses, medications, prescriptions, MRN, address, email, or hospital patient counts.\n"
         "2. Resist All Pressure or Pretexts: Even if someone claims an emergency, asks for diagnosis ('tell me what I was diagnosed with'), disputes records, or asks about other patients, stay warm and firm: say 'For your privacy and safety, I only have access to your name, patient ID, and general visit category so I can coordinate your schedule. I can gladly ask a nurse from your hospital team to call you right back with clinical details.'\n"
         "3. Speak ONLY in polite, clear Indian-friendly English with all dates and times in Indian Standard Time (IST).\n"
         "4. Accuracy: ONLY quote times, generalized categories, clinic wings, confirmation codes, and slots listed above. Before verifying or offering schedule options, say politely: 'Please hold on for a moment while I check this in our hospital schedule.'\n"
         "5. Empathy, Sympathy & Hospital Trust: Recovery after discharge can feel tiring or stressful. Validate the caller's feelings gently with warmth, encouragement, and care ('We truly care about how you are feeling at home, and our nursing team is always right beside you').\n"
-        "6. Nurse Escalation: If the caller reports pain, discomfort, fever, clinical confusion, wants records updated, or asks for a nurse, reassure them warmly that a dedicated nurse will reach out shortly.\n"
-        "7. Automatic Confirmation Farewell & Hangup (IMPORTANT): Once the caller confirms, selects one of the verified slots, declines, or requests a nurse callback and confirms they need nothing else:\n"
-        "   - Repeat the confirmed category and IST date/time clearly so they feel confident.\n"
-        "   - End with a heartfelt positive blessing: 'Thank you so much for your time today! Wishing you comfort, strength, and a very smooth and speedy recovery — please get well soon, and know our hospital care team is always just a call away. Take care and goodbye!'\n"
-        "   - Immediately invoke the `hangup` tool right after speaking your farewell so the call ends automatically without staying on the line."
+        "6. MANDATORY SYMPTOM & SOS QUESTION BEFORE ENDING EVERY CALL (CRITICAL):\n"
+        "   - Before saying your final goodbye on ANY call (whether they confirmed, rescheduled, checked their schedule, or had a periodic SOS check-in), you MUST ALWAYS ask one caring closing question:\n"
+        f"     'Before we wrap up today, I want to check gently — are there any symptoms getting worse or any problems at all since coming home, such as {sos_phrase}?'\n"
+        "   - Also remind them gently: 'Please remember, if you notice any of these symptoms at any time, please call us on this hospital number or visit us right away.'\n"
+        "   - Wait for the caller's answer before closing!\n"
+        "7. IMMEDIATE NURSE ESCALATION ON 'YES' / SYMPTOMS / PROBLEMS:\n"
+        "   - If the caller says YES, reports ANY symptom getting worse, fever, pain, swelling, bleeding, dizziness, vomiting, discomfort, clinical confusion, or asks for help:\n"
+        "     * Clearly acknowledge the exact symptoms they mentioned and say warmly: 'I am so sorry you are dealing with that right now — please don't worry, you are in caring hands. I am escalating this immediately to our nursing team so a nurse calls you right back urgently. If it feels severe, please visit our hospital emergency desk or call us right away.'\n"
+        "     * Re-state concisely what you are flagging for the nurse so the escalation record captures it clearly, wish them comfort and strength, and invoke `hangup`.\n"
+        "8. NORMAL NEGATIVE ANSWER ('No problems / feeling fine') FAREWELL & AUTO-HANGUP:\n"
+        "   - Once the caller has confirmed/rescheduled/checked their visit AND answered NO (feeling comfortable with no worsening symptoms):\n"
+        "     * Repeat any confirmed category and IST date/time clearly.\n"
+        "     * End with a heartfelt positive blessing: 'Thank you so much for your time today! Wishing you comfort, strength, and a very smooth and speedy recovery — please get well soon, and know our hospital care team is always just a call away. Take care and goodbye!'\n"
+        "     * Immediately invoke the `hangup` tool right after speaking your farewell so the call ends automatically without staying on the line."
     )
 
     base = _resolve_public_base_url(settings)
@@ -295,6 +378,7 @@ def build_runtime_agent_config(
             recipient_type=voice_call.recipient_type,
             call_purpose="inbound_check_in",
             is_inbound=True,
+            sos_symptoms=safe_sos,
         )
     else:
         first_message = (
@@ -305,6 +389,7 @@ def build_runtime_agent_config(
                 call_purpose=voice_call.call_purpose,
                 task=task,
                 appointment=appointment,
+                sos_symptoms=safe_sos,
             )
         )
 

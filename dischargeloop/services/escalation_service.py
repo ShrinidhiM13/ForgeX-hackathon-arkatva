@@ -69,7 +69,8 @@ def create_escalation(
             )
             ai_summary = res.get("ai_summary") or ai_summary
             pending_action = res.get("pending_action") or pending_action
-            resolved_priority = res.get("priority") or resolved_priority
+            if resolved_priority != "critical":
+                resolved_priority = res.get("priority") or resolved_priority
         except Exception:
             # Never block critical nurse alerting if external LLM call fails
             pass

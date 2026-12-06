@@ -50,6 +50,15 @@ CALL_PURPOSE_BY_TASK_TYPE = {
     "medication": "follow_up",
 }
 
+_STOPPED_PATIENT_STATUSES = {"cured", "discharged", "completed"}
+
+
+def _infer_call_purpose(task: CarePlanTask) -> str:
+    title_low = (task.title or "").lower()
+    if task.task_type == "follow_up" and any(k in title_low for k in ("sos", "symptom", "periodic recovery")):
+        return "sos_check_in"
+    return CALL_PURPOSE_BY_TASK_TYPE.get(task.task_type, "follow_up")
+
 
 def get_retry_policy(session: Session, settings: Settings) -> tuple[int, int]:
     """Read configurable max_retries and retry_interval_minutes from DB settings or defaults."""
@@ -91,9 +100,12 @@ def schedule_calls_for_care_plan(
         return []
 
     patient = session.get(Patient, plan.patient_id)
-    if not patient:
+    if not patient or (patient.status or "").lower() in _STOPPED_PATIENT_STATUSES:
         return []
 
+    from dischargeloop.services.discharge_service import get_patient_sos_context
+
+    sos_symptoms, _ = get_patient_sos_context(session, patient.id)
     max_retries, _ = get_retry_policy(session, settings)
     now = utcnow()
     created_calls: list[VoiceCall] = []
@@ -130,13 +142,14 @@ def schedule_calls_for_care_plan(
                 Appointment.status != "cancelled",
             )
         ).first()
-        purpose = CALL_PURPOSE_BY_TASK_TYPE.get(task.task_type, "follow_up")
+        purpose = _infer_call_purpose(task)
         script = build_english_call_script(
             patient=patient,
             recipient_type=recipient_type,
             call_purpose=purpose,
             task=task,
             appointment=linked_appt,
+            sos_symptoms=sos_symptoms,
         )
 
         call = VoiceCall(
@@ -206,6 +219,13 @@ def enqueue_due_calls(
             ).all()
         )
         for call in due_scheduled + due_retries:
+            p = session.get(Patient, call.patient_id)
+            if p and (p.status or "").lower() in _STOPPED_PATIENT_STATUSES:
+                call.status = "cancelled"
+                call.outcome = "cancelled"
+                call.outcome_summary = "Skipped: patient marked as cured / done."
+                call.next_retry_at = None
+                continue
             call.status = "queued"
             redis_store.enqueue_job(
                 "app:queue:voice_calls",
@@ -405,6 +425,13 @@ def process_call_queue(
             call = session.get(VoiceCall, call_id)
             if not call or call.status not in {"queued", "scheduled", "retry_scheduled"}:
                 continue
+            p = session.get(Patient, call.patient_id)
+            if p and (p.status or "").lower() in _STOPPED_PATIENT_STATUSES:
+                call.status = "cancelled"
+                call.outcome = "cancelled"
+                call.outcome_summary = "Stopped before dial: patient marked as cured / done."
+                call.next_retry_at = None
+                continue
             dispatch_single_call(
                 session,
                 voice_call=call,
@@ -486,9 +513,13 @@ def process_call_outcome(
     outcome = explicit_outcome
     concern_summary = ""
     preferred_hint = ""
-    if not outcome and llm_router is not None and pii_redactor is not None:
-        from dischargeloop.services.workflows import build_call_outcome_graph
+    reported_symptoms = False
+    sos_alert = False
+    symptom_notes = ""
 
+    from dischargeloop.services.workflows import build_call_outcome_graph, detect_user_reported_symptoms
+
+    if not outcome and llm_router is not None and pii_redactor is not None:
         graph = build_call_outcome_graph(pii_redactor, llm_router)
         res = graph.invoke(
             {
@@ -500,8 +531,19 @@ def process_call_outcome(
         outcome = res.get("outcome", "unknown")
         concern_summary = res.get("concern_summary", "")
         preferred_hint = res.get("preferred_time_hint", "")
+        reported_symptoms = bool(res.get("reported_worsening_symptoms", False))
+        sos_alert = bool(res.get("sos_alert_triggered", False))
+        symptom_notes = str(res.get("symptom_notes") or "").strip()
     elif not outcome:
         outcome = "missed" if not transcript.strip() else "unknown"
+
+    if transcript.strip():
+        det_reported, det_sos, det_notes = detect_user_reported_symptoms(transcript)
+        if det_reported:
+            reported_symptoms = True
+            sos_alert = sos_alert or det_sos
+            if not symptom_notes:
+                symptom_notes = det_notes
 
     formatted_transcript = format_call_transcript(transcript) if transcript else ""
     if formatted_transcript:
@@ -625,13 +667,28 @@ def process_call_outcome(
             pii_redactor=pii_redactor,
         )
     elif outcome in {"requested_help", "needs_human_assistance"}:
+        escalate_trigger = (
+            "patient_help_request"
+            if outcome == "requested_help"
+            else ("sos_symptom_alert" if (sos_alert or reported_symptoms) else "needs_human_assistance")
+        )
+        esc_priority = "critical" if (outcome == "needs_human_assistance" or sos_alert) else "high"
+        esc_context = (
+            f"Patient reported worsening/SOS symptoms during call: {symptom_notes or concern_summary or transcript[:500]}"
+            if (reported_symptoms or sos_alert)
+            else f"Patient requested human/nurse help during call. {concern_summary or transcript[:500]}"
+        )
         create_escalation(
             session,
             patient_id=patient.id,
-            trigger_type="patient_help_request" if outcome == "requested_help" else "needs_human_assistance",
-            context_text=f"Patient requested human/nurse help during call. {concern_summary or transcript[:500]}",
-            default_pending_action="Call patient promptly to address clinical or logistical questions.",
-            priority="critical" if outcome == "needs_human_assistance" else "high",
+            trigger_type=escalate_trigger,
+            context_text=esc_context,
+            default_pending_action=(
+                "Call patient urgently to triage reported worsening or SOS symptoms."
+                if (reported_symptoms or sos_alert)
+                else "Call patient promptly to address clinical or logistical questions."
+            ),
+            priority=esc_priority,
             voice_call_id=voice_call.id,
             appointment_id=appt.id if appt else None,
             care_plan_task_id=task.id if task else None,
@@ -647,6 +704,22 @@ def process_call_outcome(
             description=voice_call.outcome_summary,
             related_entity_type="voice_call",
             related_entity_id=voice_call.id,
+        )
+
+    # Even when caller confirmed/rescheduled/rejected an appointment, escalate any reported SOS/worsening symptoms
+    if (reported_symptoms or sos_alert) and outcome not in {"requested_help", "needs_human_assistance", "missed"}:
+        create_escalation(
+            session,
+            patient_id=patient.id,
+            trigger_type="sos_symptom_alert",
+            context_text=f"Patient reported worsening/SOS symptoms before ending call: {symptom_notes or concern_summary or transcript[:500]}",
+            default_pending_action="Call patient urgently to assess reported worsening or SOS symptoms.",
+            priority="critical" if sos_alert else "high",
+            voice_call_id=voice_call.id,
+            appointment_id=appt.id if appt else None,
+            care_plan_task_id=task.id if task else None,
+            llm_router=llm_router,
+            pii_redactor=pii_redactor,
         )
 
     return voice_call
@@ -665,10 +738,16 @@ def trigger_immediate_patient_call(
     actor_user_id: int | None = None,
 ) -> tuple[VoiceCall, CallAttempt]:
     """Create and immediately dispatch an English outbound HeyKoala call to a patient."""
+    if (patient.status or "").lower() in _STOPPED_PATIENT_STATUSES:
+        raise ValueError("Patient is marked as cured/done. Reactivate monitoring before calling.")
+
     raw_phone = (phone_number or patient.phone or "").replace(" ", "").strip()
     if not raw_phone:
         raise ValueError("Patient has no phone number configured.")
 
+    from dischargeloop.services.discharge_service import get_patient_sos_context
+
+    sos_symptoms, _ = get_patient_sos_context(session, patient.id)
     appt = session.scalars(
         select(Appointment)
         .where(Appointment.patient_id == patient.id, Appointment.status.in_(["pending", "confirmed", "rescheduled"]))
@@ -686,6 +765,7 @@ def trigger_immediate_patient_call(
         call_purpose=call_purpose,
         task=task,
         appointment=appt,
+        sos_symptoms=sos_symptoms,
     )
     max_retries, _ = get_retry_policy(session, settings)
     now = utcnow()

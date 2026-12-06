@@ -13,6 +13,7 @@ from dischargeloop.models import Appointment, CallAttempt, Caregiver, CarePlanTa
 from dischargeloop.services.appointment_service import find_available_slots
 from dischargeloop.services.cache_service import invalidate_patient_cache, invalidate_slots_cache
 from dischargeloop.services.cloudinary_service import is_cloudinary_recording_url
+from dischargeloop.services.discharge_service import get_patient_sos_context
 from dischargeloop.services.escalation_service import create_escalation
 from dischargeloop.services.heykoala_service import (
     build_english_call_script,
@@ -44,7 +45,11 @@ def _find_patient_by_caller_phone(db, phone: str | None) -> tuple[Patient | None
     if len(digits) < 7:
         return None, "patient"
     tail = digits[-10:]
-    for p in db.scalars(select(Patient).where(Patient.status != "discharged").order_by(Patient.id.desc())).all():
+    for p in db.scalars(
+        select(Patient)
+        .where(Patient.status.notin_(["discharged", "cured", "completed"]))
+        .order_by(Patient.id.desc())
+    ).all():
         p_digits = _normalize_digits(p.phone)
         if p_digits == digits or (len(p_digits) >= 10 and p_digits[-10:] == tail):
             return p, "patient"
@@ -187,6 +192,8 @@ def runtime_config():
             nurse_id=patient.assigned_nurse_id,
         )
     else:
+        if (call.patient.status or "").lower() in {"discharged", "cured", "completed"}:
+            return jsonify({"allow": False, "reason": "Patient marked as cured / monitoring stopped"}), 200
         is_inbound = call.call_purpose == "inbound_check_in"
         if room_name and not call.room_name:
             call.room_name = room_name
@@ -199,6 +206,7 @@ def runtime_config():
     )
     slots = find_available_slots(db, appointment_type=appt_type, limit=8)
     upcoming_items = _build_generalized_patient_schedule(db, call.patient_id)
+    sos_symptoms, _ = get_patient_sos_context(db, call.patient_id)
 
     config = build_runtime_agent_config(
         settings=settings,
@@ -209,6 +217,7 @@ def runtime_config():
         available_slots=slots,
         is_inbound=is_inbound,
         upcoming_items=upcoming_items,
+        sos_symptoms=sos_symptoms,
     )
     return jsonify(config), 200
 

@@ -34,7 +34,7 @@
 
     <div>
       <label class="block font-semibold text-slate-700 mb-1.5">Or Enter Discharge Follow-Up Instructions</label>
-      <textarea name="raw_text" rows="8" placeholder="Follow-up doctor consultations, diagnostic lab tests (e.g., blood/urine/swab tests), wound dressing schedule, and home sample collection instructions..." class="dl-input min-h-[180px] py-3"></textarea>
+      <textarea name="raw_text" rows="8" placeholder="Follow-up doctor consultations, diagnostic lab tests (e.g., blood/urine/swab tests), wound dressing schedule, home sample collection, and SOS / warning signs (e.g., in case of fever > 101F, severe pain, bleeding, or swelling, call us or visit)..." class="dl-input min-h-[180px] py-3"></textarea>
     </div>
 
     <div>
@@ -83,6 +83,48 @@
         <div>
           <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Plan Summary</label>
           <textarea name="care_plan_summary" rows="2" {% if care_plan.status != 'draft' %}readonly{% endif %} class="dl-input py-2 text-xs">{{ care_plan.summary or '' }}</textarea>
+        </div>
+
+        {% set extracted = (summary.extracted_json if summary else None) or {} %}
+        {% set sos_items = extracted.get('sos_symptoms') or [] %}
+        {% set sos_interval = extracted.get('sos_check_interval_days') or 2 %}
+        {% set sos_count = extracted.get('sos_checkin_count') if extracted.get('sos_checkin_count') is not none else 2 %}
+        <div class="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-amber-950 flex items-center gap-1.5">
+                {{ icon('alert_triangle', 'w-4 h-4 text-amber-600') }}
+                <span>SOS Warning Signs &amp; Periodic Recovery Check-In Questions</span>
+              </h3>
+              <p class="text-amber-900/80 mt-0.5">
+                On EVERY call (at the end before goodbye) AND during periodic check-ins, the agent asks if symptoms are getting worse or if these generalized SOS symptoms appeared — and escalates immediately to a nurse if YES.
+              </p>
+            </div>
+            {% if care_plan.status == 'draft' %}
+            <button
+              type="submit"
+              formaction="{{ url_for('doctor.refresh_plan_sos_view', care_plan_id=care_plan.id) }}"
+              formnovalidate
+              class="dl-btn dl-btn-secondary px-3 py-1.5 text-xs shrink-0"
+            >
+              <span>Generate / Refresh Periodic SOS Calls</span>
+            </button>
+            {% endif %}
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div class="md:col-span-6">
+              <label class="block font-semibold text-slate-700 mb-1">Extracted SOS / Red-Flag Symptoms (Comma or line separated)</label>
+              <textarea name="sos_symptoms" rows="2" {% if care_plan.status != 'draft' %}readonly{% endif %} placeholder="e.g. High fever or chills, Worsening pain, Wound redness or swelling, Unusual bleeding" class="dl-input py-2 text-xs">{{ sos_items|join(', ') }}</textarea>
+            </div>
+            <div class="md:col-span-3">
+              <label class="block font-semibold text-slate-700 mb-1">Check-In Interval (Days)</label>
+              <input type="number" name="sos_check_interval_days" min="1" max="14" value="{{ sos_interval }}" {% if care_plan.status != 'draft' %}readonly{% endif %} class="dl-input text-xs tabular-nums" />
+            </div>
+            <div class="md:col-span-3">
+              <label class="block font-semibold text-slate-700 mb-1">Periodic Check-In Calls</label>
+              <input type="number" name="sos_checkin_count" min="0" max="5" value="{{ sos_count }}" {% if care_plan.status != 'draft' %}readonly{% endif %} class="dl-input text-xs tabular-nums" />
+            </div>
+          </div>
         </div>
       </div>
 

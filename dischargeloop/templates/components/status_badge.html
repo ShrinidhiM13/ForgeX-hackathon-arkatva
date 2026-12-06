@@ -4,7 +4,7 @@
 {% macro status_badge(status, label=None) -%}
   {% set s = (status or 'pending')|lower %}
   {% set text = label if label is not none else s.replace('_', ' ')|title %}
-  {% if s in ['approved', 'completed', 'confirmed', 'active', 'resolved'] %}
+  {% if s in ['approved', 'completed', 'confirmed', 'active', 'resolved', 'cured'] %}
     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
       {{ icon('check_circle', 'w-3.5 h-3.5') }}
       <span>{{ text }}</span>

@@ -45,6 +45,11 @@ from dischargeloop.services.cache_service import (
     invalidate_slots_cache,
 )
 from dischargeloop.services.cloudinary_service import CloudinaryAudioStorage
+from dischargeloop.services.discharge_service import (
+    get_patient_sos_context,
+    mark_patient_cured_and_stop,
+    reactivate_patient_monitoring,
+)
 from dischargeloop.services.heykoala_service import build_english_call_script
 from dischargeloop.services.scheduler_service import (
     dispatch_single_call,
@@ -189,6 +194,56 @@ def patient_detail(patient_id: int):
         timeline=data["timeline"],
         slots=data["slots"],
     )
+
+
+@patients_bp.route("/patients/<int:patient_id>/mark-cured", methods=["POST"])
+@roles_required("admin", "doctor", "nurse")
+def mark_patient_cured_view(patient_id: int):
+    db = current_app.extensions["db"].get_session()
+    patient = db.get(Patient, patient_id)
+    if not patient:
+        abort(404)
+    if not can_access_patient(g.current_user, patient):
+        abort(403)
+
+    note = (request.form.get("note") or "").strip() or None
+    try:
+        counts = mark_patient_cured_and_stop(
+            db,
+            patient_id=patient_id,
+            actor_user_id=g.current_user.id,
+            note=note,
+        )
+        db.commit()
+        flash(
+            f"Marked {patient.full_name} as cured & done — stopped {counts['stopped_calls']} calls, "
+            f"closed {counts['closed_tasks']} tasks, resolved {counts['resolved_escalations']} escalations.",
+            "success",
+        )
+    except Exception as exc:
+        db.rollback()
+        flash(f"Failed to mark patient cured: {exc}", "error")
+    return redirect(request.referrer or url_for("patients.patient_detail", patient_id=patient_id))
+
+
+@patients_bp.route("/patients/<int:patient_id>/reactivate", methods=["POST"])
+@roles_required("admin", "doctor", "nurse")
+def reactivate_patient_view(patient_id: int):
+    db = current_app.extensions["db"].get_session()
+    patient = db.get(Patient, patient_id)
+    if not patient:
+        abort(404)
+    if not can_access_patient(g.current_user, patient):
+        abort(403)
+
+    try:
+        reactivate_patient_monitoring(db, patient_id=patient_id, actor_user_id=g.current_user.id)
+        db.commit()
+        flash(f"Reactivated follow-up monitoring for {patient.full_name}.", "info")
+    except Exception as exc:
+        db.rollback()
+        flash(f"Failed to reactivate patient: {exc}", "error")
+    return redirect(request.referrer or url_for("patients.patient_detail", patient_id=patient_id))
 
 
 @patients_bp.route("/patients/<int:patient_id>/caregivers", methods=["POST"])
@@ -425,7 +480,7 @@ def edit_call_view(call_id: int):
             call.recipient_type = rec_type
 
         purpose = (request.form.get("call_purpose") or "").strip()
-        if purpose in {"appointment_reminder", "lab_reminder", "dressing_reminder", "follow_up"}:
+        if purpose in {"appointment_reminder", "lab_reminder", "dressing_reminder", "follow_up", "sos_check_in"}:
             call.call_purpose = purpose
 
         retries_raw = (request.form.get("max_retries") or "").strip()
@@ -436,12 +491,14 @@ def edit_call_view(call_id: int):
         if script:
             call.ai_script = script
         else:
+            sos_symptoms, _ = get_patient_sos_context(db, call.patient_id)
             call.ai_script = build_english_call_script(
                 patient=call.patient,
                 recipient_type=call.recipient_type,
                 call_purpose=call.call_purpose,
                 task=call.task,
                 appointment=call.appointment,
+                sos_symptoms=sos_symptoms,
             )
 
         log_timeline_event(

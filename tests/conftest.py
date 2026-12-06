@@ -126,11 +126,32 @@ def make_mock_llm_handler(log_calls: list[dict[str, Any]] | None = None):
                 "general_instructions": ["Keep wound dry", "Return if fever exceeds 101F"],
             }
         if name == "CallOutcomeSchema":
-            lower = user_prompt.lower()
+            import re as _re
+            from dischargeloop.services.workflows import detect_user_reported_symptoms
+
+            caller_only = []
+            for ln in user_prompt.splitlines():
+                stripped = _re.sub(r"^\[[^\]]+\]\s*", "", ln.strip())
+                head = stripped.split(":", 1)[0].strip().upper() if ":" in stripped else ""
+                if head in {"AGENT", "ASSISTANT", "SYSTEM", "CALL PURPOSE", "TRANSCRIPT"}:
+                    continue
+                caller_only.append(stripped.split(":", 1)[1].strip() if ":" in stripped else stripped)
+            lower = " ".join(caller_only).lower()
+            sym_reported, sym_sos, sym_notes = detect_user_reported_symptoms("\n".join(user_prompt.splitlines()))
             if "reschedule" in lower or "different time" in lower:
                 return {"outcome": "requested_reschedule", "confidence": 0.94, "preferred_time_hint": "next morning", "concern_summary": "Needs later slot"}
-            if "help" in lower or "pain" in lower or "nurse" in lower:
-                return {"outcome": "requested_help", "confidence": 0.95, "preferred_time_hint": "", "concern_summary": "Patient reports pain and asks for nurse."}
+            if "help" in lower or "nurse" in lower:
+                return {"outcome": "requested_help", "confidence": 0.95, "preferred_time_hint": "", "concern_summary": "Patient reports concern and asks for nurse."}
+            if sym_reported:
+                return {
+                    "outcome": "needs_human_assistance",
+                    "confidence": 0.96,
+                    "preferred_time_hint": "",
+                    "concern_summary": "Patient reported worsening or SOS symptoms.",
+                    "reported_worsening_symptoms": True,
+                    "sos_alert_triggered": sym_sos,
+                    "symptom_notes": sym_notes,
+                }
             if "cancel" in lower or "reject" in lower or "won't come" in lower:
                 return {"outcome": "rejected", "confidence": 0.92, "preferred_time_hint": "", "concern_summary": "Patient declined visit."}
             if "confirm" in lower or "yes" in lower or "i will be there" in lower:
@@ -138,10 +159,11 @@ def make_mock_llm_handler(log_calls: list[dict[str, Any]] | None = None):
             return {"outcome": "unknown", "confidence": 0.6, "preferred_time_hint": "", "concern_summary": "Unclear response"}
 
         if name == "EscalationSummarySchema":
+            is_sos = "sos_symptom_alert" in user_prompt.lower()
             return {
-                "ai_summary": "Patient requires prompt nurse review due to missed follow-up or help request.",
-                "pending_action": "Call patient/caregiver to confirm recovery status and reschedule.",
-                "priority": "high",
+                "ai_summary": "Patient requires prompt nurse review due to missed follow-up or SOS symptom report.",
+                "pending_action": "Call patient/caregiver urgently to confirm recovery status and assess symptoms.",
+                "priority": "critical" if is_sos else "high",
             }
         raise ValueError(f"Unexpected schema {name}")
 

@@ -32,6 +32,17 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+      {% if patient.status in ('cured', 'discharged', 'completed') %}
+      <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+        {{ icon('check_circle', 'w-4 h-4') }}
+        <span>Monitoring Stopped (Patient {{ patient.status|title }})</span>
+      </span>
+      <form method="post" action="{{ url_for('patients.reactivate_patient_view', patient_id=patient.id) }}" data-wait-msg="Reactivating post-discharge monitoring...">
+        <button type="submit" class="dl-btn dl-btn-secondary px-3.5 py-2 text-xs">
+          <span>Reactivate</span>
+        </button>
+      </form>
+      {% else %}
       <form method="post" action="{{ url_for('patients.call_patient_now', patient_id=patient.id) }}" data-wait-msg="Checking phone rules &amp; patient care plan, initiating Indian-English AI call — please wait..." class="flex items-center gap-2">
         <input type="text" name="phone_number" value="{{ patient.phone }}" aria-label="Phone number to call" class="w-36 sm:w-40 rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono tabular-nums bg-white" />
         <button type="submit" class="dl-btn dl-btn-primary px-4 py-2 text-sm">
@@ -39,6 +50,15 @@
           <span>Call Now</span>
         </button>
       </form>
+      {% if user.role in ('admin', 'doctor', 'nurse') %}
+      <form method="post" action="{{ url_for('patients.mark_patient_cured_view', patient_id=patient.id) }}" onsubmit="return confirm('Mark {{ patient.full_name }} as cured / done? This stops all scheduled follow-up calls, closes active care-plan tasks, cancels future appointments, and resolves open escalations.');" data-wait-msg="Marking patient as cured and stopping ongoing calls, tasks &amp; escalations...">
+        <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-sm font-semibold transition cursor-pointer">
+          {{ icon('check_circle', 'w-4 h-4 text-emerald-600') }}
+          <span>Mark as Done / Cured</span>
+        </button>
+      </form>
+      {% endif %}
+      {% endif %}
       {% if user.role in ('doctor', 'admin') %}
       <a href="{{ url_for('doctor.new_discharge', patient_id=patient.id) }}" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">
         {{ icon('upload', 'w-4 h-4 text-teal-600') }}
@@ -587,6 +607,7 @@
           <option value="lab_reminder">Lab Test Reminder</option>
           <option value="dressing_reminder">Dressing Reminder</option>
           <option value="follow_up">Follow-Up Check-In</option>
+          <option value="sos_check_in">Periodic SOS Check-In</option>
         </select>
       </div>
       <div>

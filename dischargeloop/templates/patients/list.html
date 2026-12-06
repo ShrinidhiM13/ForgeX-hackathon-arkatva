@@ -21,7 +21,7 @@
     {{ list_toolbar(
       'patients-table-body',
       search_placeholder='Search by name, MRN, phone, diagnosis, or clinician...',
-      filters=[('all', 'All'), ('active', 'Active'), ('escalated', 'Escalated'), ('discharged', 'Discharged')],
+      filters=[('all', 'All'), ('active', 'Active'), ('escalated', 'Escalated'), ('cured', 'Cured / Done'), ('discharged', 'Discharged')],
       count_label=(patients|length ~ ' records')
     ) }}
 
@@ -64,12 +64,20 @@
             <td class="py-3.5 text-right whitespace-nowrap">
               <div class="inline-flex items-center justify-end gap-2">
                 <a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="dl-btn dl-btn-secondary px-3 py-1.5 text-xs">Open</a>
+                {% if p.status not in ('cured', 'discharged', 'completed') %}
                 <form method="post" action="{{ url_for('patients.call_patient_now', patient_id=p.id) }}" data-wait-msg="Initiating outbound Indian-English voice check-in, please wait...">
                   <button type="submit" class="dl-btn dl-btn-primary px-3 py-1.5 text-xs">
                     {{ icon('phone_call', 'w-3.5 h-3.5') }}
                     <span>Call Now</span>
                   </button>
                 </form>
+                <form method="post" action="{{ url_for('patients.mark_patient_cured_view', patient_id=p.id) }}" onsubmit="return confirm('Mark {{ p.full_name }} as cured / done and stop all pending follow-ups?');" data-wait-msg="Marking patient as cured and stopping ongoing follow-ups...">
+                  <button type="submit" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold transition cursor-pointer">
+                    {{ icon('check_circle', 'w-3.5 h-3.5 text-emerald-600') }}
+                    <span>Mark Done</span>
+                  </button>
+                </form>
+                {% endif %}
               </div>
             </td>
           </tr>

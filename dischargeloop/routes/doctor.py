@@ -124,6 +124,25 @@ def review_care_plan(care_plan_id: int):
     )
 
 
+def _parse_sos_form(form) -> tuple[list[str] | None, int | None, int | None]:
+    if "sos_symptoms" not in form and "sos_check_interval_days" not in form and "sos_checkin_count" not in form:
+        return None, None, None
+    raw_sos = form.get("sos_symptoms") or ""
+    sos_list = [
+        item.strip()
+        for chunk in raw_sos.replace("\r\n", "\n").split("\n")
+        for item in chunk.split(",")
+        if item.strip()
+    ]
+    interval_raw = (form.get("sos_check_interval_days") or "").strip()
+    count_raw = (form.get("sos_checkin_count") or "").strip()
+    return (
+        sos_list,
+        int(interval_raw) if interval_raw.isdigit() else None,
+        int(count_raw) if count_raw.isdigit() else None,
+    )
+
+
 def _extract_task_updates_from_form(plan: CarePlan, form) -> list[dict]:
     updates = []
     for t in plan.tasks:
@@ -156,12 +175,16 @@ def edit_plan_view(care_plan_id: int):
         abort(403)
 
     try:
+        sos_list, interval_days, checkin_count = _parse_sos_form(request.form)
         update_care_plan_draft(
             db,
             care_plan_id=care_plan_id,
             title=request.form.get("care_plan_title"),
             summary=request.form.get("care_plan_summary"),
             task_updates=_extract_task_updates_from_form(plan, request.form),
+            sos_symptoms=sos_list,
+            sos_check_interval_days=interval_days,
+            sos_checkin_count=checkin_count,
             actor_user_id=g.current_user.id,
         )
         db.commit()
@@ -169,6 +192,38 @@ def edit_plan_view(care_plan_id: int):
     except Exception as exc:
         db.rollback()
         flash(f"Failed to update care plan: {exc}", "error")
+    return redirect(url_for("doctor.review_care_plan", care_plan_id=care_plan_id))
+
+
+@doctor_bp.route("/care-plans/<int:care_plan_id>/sos-refresh", methods=["POST"])
+@roles_required("doctor", "nurse", "admin")
+def refresh_plan_sos_view(care_plan_id: int):
+    db = current_app.extensions["db"].get_session()
+    plan = db.scalars(select(CarePlan).options(selectinload(CarePlan.tasks)).where(CarePlan.id == care_plan_id)).first()
+    if not plan:
+        abort(404)
+    if not can_access_patient(g.current_user, plan.patient):
+        abort(403)
+
+    try:
+        sos_list, interval_days, checkin_count = _parse_sos_form(request.form)
+        update_care_plan_draft(
+            db,
+            care_plan_id=care_plan_id,
+            title=request.form.get("care_plan_title"),
+            summary=request.form.get("care_plan_summary"),
+            task_updates=_extract_task_updates_from_form(plan, request.form),
+            sos_symptoms=sos_list,
+            sos_check_interval_days=interval_days,
+            sos_checkin_count=checkin_count,
+            regenerate_sos_tasks=True,
+            actor_user_id=g.current_user.id,
+        )
+        db.commit()
+        flash("Periodic SOS & symptom check-in schedule updated cleanly.", "success")
+    except Exception as exc:
+        db.rollback()
+        flash(f"Failed to refresh SOS check-ins: {exc}", "error")
     return redirect(url_for("doctor.review_care_plan", care_plan_id=care_plan_id))
 
 
@@ -241,13 +296,22 @@ def approve_plan_view(care_plan_id: int):
         abort(403)
 
     task_updates = _extract_task_updates_from_form(plan, request.form)
-    if task_updates or "care_plan_title" in request.form or "care_plan_summary" in request.form:
+    sos_list, interval_days, checkin_count = _parse_sos_form(request.form)
+    if (
+        task_updates
+        or sos_list is not None
+        or "care_plan_title" in request.form
+        or "care_plan_summary" in request.form
+    ):
         update_care_plan_draft(
             db,
             care_plan_id=care_plan_id,
             title=request.form.get("care_plan_title"),
             summary=request.form.get("care_plan_summary"),
             task_updates=task_updates,
+            sos_symptoms=sos_list,
+            sos_check_interval_days=interval_days,
+            sos_checkin_count=checkin_count,
             actor_user_id=g.current_user.id,
         )
 
