@@ -14,6 +14,8 @@ from dischargeloop.config import Settings
 from dischargeloop.models import Appointment, AppointmentSlot, CarePlanTask, Patient, VoiceCall
 from dischargeloop.timezone import IST, UTC, format_ist, now_ist, today_ist
 
+HOSPITAL_NAME = "KMC Hospital, Mangalore"
+
 _TRANSCRIPT_LINE_RE = re.compile(r"^\[(\d{2}):(\d{2}):(\d{2})\]\s*(AGENT|USER|ASSISTANT|CALLER)\s*:\s*(.*)$", re.I)
 
 _BLOOD_KEYWORDS = (
@@ -327,7 +329,7 @@ def build_english_call_script(
 
     if is_inbound:
         return (
-            f"Hello {greeting_target}, thank you so much for calling our DischargeLoop Hospital Care Team. "
+            f"Hello {greeting_target}, thank you so much for calling {HOSPITAL_NAME}. "
             f"We truly care about how you are feeling during your recovery at home. "
             f"How are you doing today, and which upcoming follow-up or test schedule can I check for you?"
         )
@@ -335,7 +337,7 @@ def build_english_call_script(
     if call_purpose == "sos_check_in":
         sos_phrase = _format_sos_phrase(safe_sos)
         return (
-            f"Hello {greeting_target}, this is the DischargeLoop Hospital Care Team calling for your scheduled recovery and symptom check-in. "
+            f"Hello {greeting_target}, we are calling from {HOSPITAL_NAME} for your scheduled recovery and symptom check-in. "
             f"We genuinely care about how you're feeling at home. "
             f"Are you resting comfortably today, or have you noticed any symptoms getting worse — such as {sos_phrase} — or any new problems at all?"
         )
@@ -347,9 +349,9 @@ def build_english_call_script(
             call_purpose=call_purpose,
         )
         return (
-            f"Hello {greeting_target}, this is the DischargeLoop Hospital Care Team calling to check in on your recovery. "
+            f"Hello {greeting_target}, we are calling from {HOSPITAL_NAME} to check in on your recovery. "
             f"I'm calling with a gentle reminder for your upcoming {category} scheduled on {when_str} "
-            f"at {appointment.location or 'our hospital clinic'} (confirmation code {appointment.confirmation_code}). "
+            f"at {appointment.location or HOSPITAL_NAME} (confirmation code {appointment.confirmation_code}). "
             f"First, I hope you are resting comfortably — could you let me know if that time works for you, or if you'd prefer to reschedule or speak with one of our nurses?"
         )
 
@@ -363,18 +365,18 @@ def build_english_call_script(
         if category == "Periodic Recovery & Symptom Check-In":
             sos_phrase = _format_sos_phrase(safe_sos)
             return (
-                f"Hello {greeting_target}, this is the DischargeLoop Hospital Care Team calling for your scheduled recovery check-in. "
+                f"Hello {greeting_target}, we are calling from {HOSPITAL_NAME} for your scheduled recovery check-in. "
                 f"How are you feeling at home today, and have you experienced any {sos_phrase} or any symptoms getting worse?"
             )
         return (
-            f"Hello {greeting_target}, this is the DischargeLoop Hospital Care Team checking in on how you're feeling at home. "
+            f"Hello {greeting_target}, we are calling from {HOSPITAL_NAME} checking in on how you're feeling at home. "
             f"This is a warm reminder for your scheduled {category} on {when_str}. "
             f"Are you feeling well and able to make it at that time, or would you like help rescheduling or speaking with our nursing team?"
         )
 
     category = generalize_followup_category(call_purpose=call_purpose)
     return (
-        f"Hello {greeting_target}, this is the DischargeLoop Hospital Care Team checking in warmly on your recovery at home. "
+        f"Hello {greeting_target}, we are calling from {HOSPITAL_NAME} checking in warmly on your recovery at home. "
         f"I wanted to see how you are feeling today regarding your {category}. "
         f"Please let me know if everything is going smoothly or if you would like to confirm a visit or speak with a nurse."
     )
@@ -428,7 +430,8 @@ def build_runtime_agent_config(
     )
 
     system_prompt = (
-        "You are DischargeLoop's warm, deeply caring, English-only post-discharge care companion calling on behalf of the hospital care team in India.\n"
+        f"You are the warm, deeply caring, English-only post-discharge care companion calling from {HOSPITAL_NAME} in India.\n"
+        f"Hospital Identity: Always state clearly on every call that we are calling from {HOSPITAL_NAME} (or welcoming callers to {HOSPITAL_NAME} on inbound calls).\n"
         f"Call Direction: {direction_label} | Current Time (IST): {format_ist(now_ist(), '%A, %d %b %Y, %I:%M %p IST')}\n"
         f"Call ID: {voice_call.id} | Patient ID: {patient.id} | Patient Name: {patient.full_name} | Recipient: {voice_call.recipient_type}\n"
         f"Follow-Up Category: {task_category}\n"
@@ -450,13 +453,14 @@ def build_runtime_agent_config(
         "   - Wait for the caller's answer before moving on.\n"
         "7. IMMEDIATE NURSE ESCALATION ON 'YES' / SYMPTOMS / PROBLEMS:\n"
         "   - If the caller says YES, reports ANY symptom getting worse, fever, pain, swelling, bleeding, dizziness, vomiting, discomfort, clinical confusion, or asks for help:\n"
-        "     * Clearly acknowledge the exact symptoms they mentioned and say warmly: 'I am so sorry you are dealing with that right now — please don't worry, you are in caring hands. I am escalating this immediately to our nursing team so a nurse calls you right back urgently. If it feels severe, please visit our hospital emergency desk or call us right away.'\n"
-        "     * Ask warmly: 'Is there anything else I can help you with right now?' and wait for their answer before hanging up.\n"
-        "8. FINAL 'ANYTHING ELSE' CHECK + HEARTFELT 'GET WELL SOON' FAREWELL & AUTO-HANGUP (EVERY CALL):\n"
-        "   - Before cutting/ending the call, you MUST ALWAYS ask: 'Is there anything else I can help you with today?' and wait for the caller to confirm they need nothing else.\n"
-        "   - Once they say no / thank you (or after answering any final question), repeat any confirmed category and IST date/time briefly, then speak this warm, encouraging farewell right before cutting the call:\n"
-        "     'Thank you so much for your time today! Every day at home is a step toward stronger health — please take good care of yourself, rest well, and I hope you will get well soon! Know that our hospital care team is always here for you. Take care and goodbye!'\n"
-        "   - Immediately invoke the `hangup` tool right after speaking that farewell so the call ends automatically."
+        f"     * Clearly acknowledge the exact symptoms they mentioned and say warmly: 'I am so sorry you are dealing with that right now — please don't worry, you are in safe hands with {HOSPITAL_NAME}. I am escalating this immediately to our nursing team so a nurse calls you right back urgently. If it feels severe, please visit our hospital emergency desk or call us right away.'\n"
+        "     * Ask warmly: 'Is there anything else I can help you with right now?' and wait for their answer.\n"
+        "     * Right before hanging up, say warmly: 'Our nursing team will call you shortly. Take care, recover fast, thank you!' and immediately invoke `hangup`.\n"
+        "8. FINAL 'ANYTHING ELSE' CHECK + CLOSING BLESSING & AUTO-HANGUP (EVERY CALL):\n"
+        "   - Before cutting/ending ANY call, you MUST ALWAYS ask: 'Is there anything else I can help you with today?' and wait for the caller to reply.\n"
+        "   - Once they say no / thank you (or after answering any final question), repeat any confirmed category and IST date/time briefly, then ALWAYS speak this exact warm closing right before hanging up:\n"
+        f"     'Thank you so much for your time today from {HOSPITAL_NAME}! Every day at home brings stronger health — I hope you will get well soon. Take care, recover fast, thank you!'\n"
+        "   - Immediately invoke the `hangup` tool right after saying 'Take care, recover fast, thank you!' so the call ends automatically."
     )
 
     base = _resolve_public_base_url(settings)

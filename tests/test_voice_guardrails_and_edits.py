@@ -91,10 +91,12 @@ def test_voice_agent_enforces_privacy_guardrails_generalizes_tests_and_has_empat
     for forbidden in ("Jaundice", "Bilirubin", "SGOT", "SGPT", "Liver Function Test", "MRN-SECRET-777"):
         assert forbidden not in combined, f"Sensitive term leaked to voice prompt: {forbidden}"
 
-    # Must enforce automatic hangup, "anything else" check, and warm "take care / get well soon" farewell
+    # Must enforce automatic hangup, "anything else" check, KMC Hospital Mangalore branding, and closing farewell
+    assert "kmc hospital, mangalore" in first_msg.lower()
+    assert "kmc hospital, mangalore" in sys_prompt.lower()
     assert "hangup" in sys_prompt.lower()
     assert "anything else i can help you with" in sys_prompt.lower()
-    assert "take care" in sys_prompt.lower()
+    assert "take care, recover fast, thank you" in sys_prompt.lower()
     assert "get well soon" in sys_prompt.lower()
 
 
