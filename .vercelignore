@@ -14,3 +14,4 @@ instance
 *.sqlite
 *.sqlite3
 requirements-dev.txt
+pitch_deck

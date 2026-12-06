@@ -40,3 +40,6 @@ Thumbs.db
 
 .vercel
 .env*
+
+# Pitch deck workspace
+pitch_deck/
