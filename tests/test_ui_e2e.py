@@ -36,8 +36,12 @@ def test_doctor_pdf_upload_approval_and_dashboards(test_context):
     assert r_retry.status_code == 200
     assert b"max 4 retries" in r_retry.data
 
-    # Doctor uploads PDF discharge summary
+    # Doctor uploads PDF discharge summary; confirm technical fallback checkbox & TPA are omitted
     client.post("/login", data={"email": "doc@test.local", "password": "pass123"})
+    new_disch_html = client.get("/doctor/discharge/new").get_data(as_text=True)
+    assert "allow_opus" not in new_disch_html
+    assert "Claude Opus" not in new_disch_html
+
     pdf_bytes = _make_sample_pdf_bytes(
         "Patient Name: Rohan Mehta\nPhone: +919876543210\n"
         "Discharge Plan: Dressing in 2 days, CBC lab in 4 days, Follow-up in 7 days."
@@ -89,7 +93,11 @@ def test_doctor_pdf_upload_approval_and_dashboards(test_context):
     assert client.get("/patients").status_code == 200
     assert b"Call Now" in client.get("/patients").data
     assert client.get(f"/patients/{patient_id}").status_code == 200
-    assert b"Call Now" in client.get(f"/patients/{patient_id}").data
+    detail_html = client.get(f"/patients/{patient_id}").get_data(as_text=True)
+    assert "Call Now" in detail_html
+    assert "TPA Document Tracking" not in detail_html
+    assert "add-caregiver-drawer" in detail_html
+    assert "book-appointment-drawer" in detail_html
     assert client.get("/calls").status_code == 200
     assert client.get("/appointments").status_code == 200
     assert client.get("/nurse/escalations").status_code == 200

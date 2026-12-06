@@ -14,7 +14,6 @@ from dischargeloop.models import (
     CarePlanTask,
     Escalation,
     Patient,
-    TPADocument,
     User,
     VoiceCall,
 )
@@ -177,7 +176,7 @@ def load_admin_dashboard_data(db: Session, settings) -> dict[str, Any]:
                 select(func.count(Appointment.id)).scalar_subquery().label("appointments"),
                 select(func.count(VoiceCall.id)).scalar_subquery().label("voice_calls"),
                 select(func.count(Escalation.id)).where(Escalation.status != "resolved").scalar_subquery().label("open_escalations"),
-                select(func.count(TPADocument.id)).where(TPADocument.status == "pending").scalar_subquery().label("pending_tpa"),
+                select(func.count(AppointmentSlot.id)).where(AppointmentSlot.is_available.is_(True)).scalar_subquery().label("available_slots"),
             )
         ).one()
         metrics = dict(row._mapping)
@@ -410,19 +409,6 @@ def load_patient_detail_data(db: Session, patient_id: int) -> dict[str, Any] | N
                 .order_by(Escalation.created_at.desc())
             ).all()
         )
-        tpa_docs = [
-            {
-                "id": d.id,
-                "document_name": d.document_name,
-                "document_type": d.document_type,
-                "tpa_provider": d.tpa_provider,
-                "claim_reference": d.claim_reference,
-                "status": d.status,
-            }
-            for d in db.scalars(
-                select(TPADocument).where(TPADocument.patient_id == patient_id).order_by(TPADocument.created_at.desc())
-            ).all()
-        ]
         timeline = [
             {
                 "id": ev.id,
@@ -441,7 +427,6 @@ def load_patient_detail_data(db: Session, patient_id: int) -> dict[str, Any] | N
             "appointments": [serialize_appointment(a) for a in appts],
             "calls": [serialize_call(c, include_attempts=True) for c in calls],
             "escalations": [serialize_escalation(e) for e in escs],
-            "tpa_docs": tpa_docs,
             "timeline": timeline,
             "slots": slots,
         }

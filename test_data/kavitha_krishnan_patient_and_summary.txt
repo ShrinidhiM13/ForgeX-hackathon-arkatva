@@ -1,0 +1,58 @@
+=== PATIENT REGISTRATION DETAILS (for /patients) ===
+Full Name: Kavitha Krishnan
+MRN: MRN-DL-1002
+Phone: +919800011223
+Email: kavitha.krishnan@example.com
+Primary Diagnosis: Right Total Knee Replacement (Severe Osteoarthritis) - Post-Operative Recovery
+Discharge Date: 2026-12-06
+Gender: Female
+Caregiver Name: Suresh Krishnan
+Caregiver Phone: +919800011224
+Caregiver Relationship: Spouse
+
+=== DISCHARGE SUMMARY TEXT (for /doctor/discharge/new) ===
+ST. MARTHA'S ORTHOPEDIC & MULTI-SPECIALTY HOSPITAL
+DEPARTMENT OF JOINT REPLACEMENT & ORTHOPEDICS - DISCHARGE SUMMARY
+
+Patient Name: Kavitha Krishnan
+MRN: MRN-DL-1002
+DOB: 22/08/1962
+Gender: Female
+Phone: +919800011223
+Email: kavitha.krishnan@example.com
+Address: 18 Jayanagar 4th Block, Bengaluru 560011
+Caregiver Name: Suresh Krishnan
+Caregiver Relationship: Spouse
+Caregiver Phone: +919800011224
+Admission Date: 02 Dec 2026
+Discharge Date: 06 Dec 2026
+Attending Physician: Dr. Maya Nair
+
+PRIMARY DIAGNOSIS:
+Right Total Knee Replacement (Severe Tricompartmental Osteoarthritis) - Post-Operative Recovery
+
+HOSPITAL COURSE SUMMARY:
+Patient underwent cemented right total knee arthroplasty under spinal anesthesia on 02 Dec 2026. Intraoperative and immediate post-operative course was uncomplicated. Surgical knee incision is dry and clean with skin staples intact and no signs of infection or hematoma. Patient ambulates safely with a walker and achieved 85-degree active knee flexion prior to discharge.
+
+DISCHARGE MEDICATIONS:
+1. Rivaroxaban 10 mg - Take 1 tablet once daily after lunch for 14 days (DVT thromboprophylaxis).
+2. Cefuroxime Axetil 500 mg - Take 1 tablet twice daily after meals for 5 days (Post-op antibiotic).
+3. Paracetamol 650 mg - Take 1 tablet every 8 hours as needed for knee pain for 7 days.
+4. Pantoprazole 40 mg - Take 1 tablet once daily 30 minutes before breakfast for 14 days.
+5. Calcium Carbonate 500 mg + Vitamin D3 - Take 1 tablet once daily after dinner for 30 days.
+
+POST-DISCHARGE FOLLOW-UP CARE PLAN (IST):
+1. Surgical Knee Wound Dressing & Drain Site Check (Dressing):
+   - Schedule in 2 days (08 Dec 2026 at 10:30 AM IST) at Surgical Clinic 1.
+   - Requires automated voice reminder call 24 hours prior.
+2. CBC, ESR, CRP & Serum Creatinine Lab Panel (Lab Test):
+   - Schedule in 4 days (10 Dec 2026 at 08:30 AM IST) via Home Sample Collection.
+   - Requires automated voice reminder call 24 hours prior.
+3. Orthopedic Surgeon & Physiotherapy Progress Visit (Appointment):
+   - Schedule in 7 days (13 Dec 2026 at 11:30 AM IST) at OPD Room 108.
+   - Requires automated voice reminder call 24 hours prior.
+
+GENERAL DISCHARGE & RED FLAG INSTRUCTIONS:
+- Keep surgical knee dressing clean and dry; use walker support when walking and perform ankle-pump exercises hourly.
+- Apply ice pack over sterile cloth for 15 minutes three times daily to manage mild swelling.
+- Seek immediate medical attention or nurse escalation if experiencing fever > 100.4 F, calf swelling/pain, sudden shortness of breath, increasing knee redness, or wound drainage.

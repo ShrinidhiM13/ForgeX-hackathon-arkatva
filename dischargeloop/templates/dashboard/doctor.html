@@ -1,134 +1,219 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
 {% from "components/status_badge.html" import status_badge %}
+{% from "components/ui_macros.html" import page_header, list_toolbar, empty_state, filter_empty_notice %}
 {% block title %}Doctor Workspace{% endblock %}
 {% block content %}
-<!-- Header & Primary Clinical CTA -->
-<div class="flex flex-wrap items-center justify-between gap-4 mb-7">
-  <div>
-    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Doctor Clinical Workspace</h1>
-    <p class="text-sm text-slate-600 mt-1">Create PII-redacted discharge summaries, approve care plans, and track upcoming follow-ups in IST.</p>
+{% call page_header(
+  'Doctor Clinical Workspace',
+  'Review pending care plans, oversee upcoming follow-up visits, and manage assigned patients in IST.'
+) %}
+  <a href="{{ url_for('patients.list_patients') }}" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">
+    {{ icon('users', 'w-4 h-4') }}
+    <span>Manage Patients</span>
+  </a>
+  <a href="{{ url_for('doctor.new_discharge') }}" class="dl-btn dl-btn-primary px-4 py-2.5 text-sm">
+    {{ icon('plus', 'w-4 h-4') }}
+    <span>New Discharge Summary</span>
+  </a>
+{% endcall %}
+
+<!-- Clinical Summary Metrics -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+  <div class="dl-card p-4 sm:p-5 flex items-start justify-between gap-3 {% if draft_plans %}border-amber-200{% endif %}">
+    <div>
+      <div class="text-xs font-semibold uppercase tracking-wider {% if draft_plans %}text-amber-700{% else %}text-slate-500{% endif %}">Draft Plans Pending Review</div>
+      <div class="text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">{{ draft_plans|length }}</div>
+    </div>
+    <span class="h-9 w-9 rounded-xl border {% if draft_plans %}bg-amber-50 text-amber-700 border-amber-200{% else %}bg-slate-100 text-slate-600 border-slate-200{% endif %} inline-flex items-center justify-center shrink-0">
+      {{ icon('clipboard_check', 'w-4 h-4') }}
+    </span>
   </div>
-  <div class="flex flex-wrap items-center gap-2.5">
-    <a href="{{ url_for('patients.list_patients') }}" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">
+  <div class="dl-card p-4 sm:p-5 flex items-start justify-between gap-3">
+    <div>
+      <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Upcoming Appointments</div>
+      <div class="text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">{{ appointments|length }}</div>
+    </div>
+    <span class="h-9 w-9 rounded-xl border bg-sky-50 text-sky-700 border-sky-200 inline-flex items-center justify-center shrink-0">
+      {{ icon('calendar', 'w-4 h-4') }}
+    </span>
+  </div>
+  <div class="dl-card p-4 sm:p-5 flex items-start justify-between gap-3">
+    <div>
+      <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Assigned Patients</div>
+      <div class="text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">{{ patients|length }}</div>
+    </div>
+    <span class="h-9 w-9 rounded-xl border bg-teal-50 text-teal-700 border-teal-200 inline-flex items-center justify-center shrink-0">
       {{ icon('users', 'w-4 h-4') }}
-      <span>Manage Patients</span>
-    </a>
-    <a href="{{ url_for('doctor.new_discharge') }}" class="dl-btn dl-btn-primary px-4 py-2 text-sm">
-      {{ icon('upload', 'w-4 h-4') }}
-      <span>New Discharge Summary</span>
-    </a>
+    </span>
   </div>
 </div>
 
-<!-- Priority Clinical Queue & Appointments -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-7">
-  <div class="dl-card p-6">
-    <div class="flex items-center justify-between gap-2 mb-4">
-      <div class="flex items-center gap-2.5">
-        <span class="h-8 w-8 rounded-lg bg-amber-50 text-amber-700 inline-flex items-center justify-center">{{ icon('clipboard_check', 'w-4 h-4') }}</span>
-        <h2 class="text-base font-bold text-slate-900">Draft Care Plans Awaiting Approval</h2>
-      </div>
-      <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold tabular-nums">{{ draft_plans|length }}</span>
-    </div>
-    {% if draft_plans %}
-      <div class="space-y-3">
-        {% for plan in draft_plans %}
-        <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/50 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div class="font-semibold text-sm text-slate-900">{{ plan.patient.full_name }} · {{ plan.title }}</div>
-            <div class="text-xs text-slate-600 mt-0.5 tabular-nums">{{ plan.tasks|length }} extracted follow-up tasks pending review</div>
-          </div>
-          <a href="{{ url_for('doctor.review_care_plan', care_plan_id=plan.id) }}" class="dl-btn dl-btn-primary px-3.5 py-1.5 text-xs">
-            <span>Review &amp; Approve</span>
-            {{ icon('arrow_right', 'w-3.5 h-3.5') }}
-          </a>
-        </div>
-        {% endfor %}
-      </div>
-    {% else %}
-      <div class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">
-        No draft care plans pending clinical review right now.
-      </div>
-    {% endif %}
+<!-- Tabbed Doctor Workspace -->
+<div data-tabs-root class="dl-card overflow-hidden">
+  <div role="tablist" aria-label="Doctor workspace sections" class="border-b border-slate-200 px-4 sm:px-6 flex items-center gap-1 overflow-x-auto bg-slate-50/50">
+    <button
+      type="button"
+      role="tab"
+      data-tab-target="assigned-patients"
+      aria-selected="true"
+      class="px-3.5 py-3.5 border-b-2 border-teal-600 text-teal-700 font-semibold text-sm whitespace-nowrap inline-flex items-center gap-2 transition cursor-pointer"
+    >
+      <span>Assigned Patients</span>
+      <span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-700 font-semibold tabular-nums">{{ patients|length }}</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      data-tab-target="draft-plans"
+      aria-selected="false"
+      class="px-3.5 py-3.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900 text-sm whitespace-nowrap inline-flex items-center gap-2 transition cursor-pointer"
+    >
+      <span>Draft Care Plans</span>
+      <span class="px-2 py-0.5 rounded-full text-[11px] {% if draft_plans %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-700{% endif %} font-semibold tabular-nums">{{ draft_plans|length }}</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      data-tab-target="upcoming-appointments"
+      aria-selected="false"
+      class="px-3.5 py-3.5 border-b-2 border-transparent text-slate-600 hover:text-slate-900 text-sm whitespace-nowrap inline-flex items-center gap-2 transition cursor-pointer"
+    >
+      <span>Upcoming Appointments</span>
+      <span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-700 font-semibold tabular-nums">{{ appointments|length }}</span>
+    </button>
   </div>
 
-  <div class="dl-card p-6">
-    <div class="flex items-center justify-between gap-2 mb-4">
-      <div class="flex items-center gap-2.5">
-        <span class="h-8 w-8 rounded-lg bg-sky-50 text-sky-700 inline-flex items-center justify-center">{{ icon('calendar', 'w-4 h-4') }}</span>
-        <h2 class="text-base font-bold text-slate-900">Upcoming Appointments (IST)</h2>
-      </div>
-      <a href="{{ url_for('patients.appointments_index') }}" class="text-xs font-semibold text-teal-700 hover:underline">All slots &rarr;</a>
-    </div>
-    {% if appointments %}
-      <div class="divide-y divide-slate-100 text-sm">
-        {% for appt in appointments %}
-        <div class="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-          <div>
-            <div class="font-semibold text-slate-900">{{ appt.patient.full_name }} · {{ appt.appointment_type.replace('_', ' ')|title }}</div>
-            <div class="text-xs text-slate-500 tabular-nums mt-0.5">{{ appt.scheduled_start|ist }} · Code <span class="font-mono font-semibold">{{ appt.confirmation_code }}</span></div>
-          </div>
-          {{ status_badge(appt.status) }}
-        </div>
-        {% endfor %}
-      </div>
-    {% else %}
-      <div class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">
-        No upcoming appointments booked yet.
-      </div>
-    {% endif %}
-  </div>
-</div>
+  <div class="p-5 sm:p-6">
+    <!-- TAB 1: Assigned Patients -->
+    <section role="tabpanel" data-tab-panel="assigned-patients">
+      {% if patients %}
+        {{ list_toolbar(
+          'doctor-patients-body',
+          search_placeholder='Search by patient name, MRN, or diagnosis...',
+          filters=[('all', 'All'), ('active', 'Active'), ('escalated', 'Escalated'), ('discharged', 'Discharged')],
+          count_label=(patients|length ~ ' records')
+        ) }}
 
-<!-- Assigned Patients Table -->
-<div class="dl-card p-6">
-  <div class="flex items-center justify-between gap-2 mb-4">
-    <h2 class="text-base font-bold text-slate-900">Assigned Patients ({{ patients|length }})</h2>
-    <span class="text-xs text-slate-500">Trigger immediate voice check-in or inspect full timeline</span>
-  </div>
-  {% if patients %}
-  <div class="overflow-x-auto">
-    <table class="w-full text-sm text-left">
-      <thead class="text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
-        <tr>
-          <th class="py-3 pr-4 font-semibold">Patient</th>
-          <th class="py-3 pr-4 font-semibold">MRN</th>
-          <th class="py-3 pr-4 font-semibold">Diagnosis</th>
-          <th class="py-3 pr-4 font-semibold">Discharge Date</th>
-          <th class="py-3 pr-4 font-semibold">Status</th>
-          <th class="py-3 font-semibold text-right">Actions</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        {% for p in patients %}
-        <tr class="hover:bg-slate-50/70 transition">
-          <td class="py-3 pr-4 font-semibold"><a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="text-teal-700 hover:underline">{{ p.full_name }}</a></td>
-          <td class="py-3 pr-4 text-slate-600 font-mono text-xs tabular-nums">{{ p.mrn }}</td>
-          <td class="py-3 pr-4 text-slate-600">{{ p.primary_diagnosis or '—' }}</td>
-          <td class="py-3 pr-4 text-slate-600 tabular-nums">{{ p.discharge_date|ist_date }}</td>
-          <td class="py-3 pr-4">{{ status_badge(p.status) }}</td>
-          <td class="py-3 text-right">
-            <div class="inline-flex items-center justify-end gap-2 whitespace-nowrap">
-              <form method="post" action="{{ url_for('patients.call_patient_now', patient_id=p.id) }}" data-wait-msg="Validating rules and initiating HeyKoala voice call, please wait...">
-                <button type="submit" class="dl-btn dl-btn-primary px-3 py-1.5 text-xs whitespace-nowrap">
-                  {{ icon('phone_call', 'w-3.5 h-3.5') }}
-                  <span>Call Now</span>
-                </button>
-              </form>
-              <a href="{{ url_for('doctor.new_discharge', patient_id=p.id) }}" class="dl-btn dl-btn-secondary px-2.5 py-1.5 text-xs whitespace-nowrap">+ Discharge</a>
-              <a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="text-xs font-semibold text-teal-700 hover:underline px-1.5 whitespace-nowrap">Timeline</a>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="py-3 pr-4 font-semibold">Patient</th>
+                <th class="py-3 pr-4 font-semibold">MRN</th>
+                <th class="py-3 pr-4 font-semibold">Diagnosis</th>
+                <th class="py-3 pr-4 font-semibold">Discharge Date</th>
+                <th class="py-3 pr-4 font-semibold">Status</th>
+                <th class="py-3 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="doctor-patients-body" class="divide-y divide-slate-100">
+              {% for p in patients %}
+              <tr
+                data-filter-item
+                data-status="{{ p.status|lower }}"
+                data-search-text="{{ p.full_name }} {{ p.mrn }} {{ p.primary_diagnosis or '' }}"
+                class="hover:bg-slate-50/80 transition"
+              >
+                <td class="py-3.5 pr-4 font-semibold"><a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="text-teal-700 hover:underline">{{ p.full_name }}</a></td>
+                <td class="py-3.5 pr-4 text-slate-600 font-mono text-xs tabular-nums whitespace-nowrap">{{ p.mrn }}</td>
+                <td class="py-3.5 pr-4 text-slate-600">{{ p.primary_diagnosis or '—' }}</td>
+                <td class="py-3.5 pr-4 text-slate-600 text-xs tabular-nums whitespace-nowrap">{{ p.discharge_date|ist_date }}</td>
+                <td class="py-3.5 pr-4 whitespace-nowrap">{{ status_badge(p.status) }}</td>
+                <td class="py-3.5 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center justify-end gap-2">
+                    <form method="post" action="{{ url_for('patients.call_patient_now', patient_id=p.id) }}" data-wait-msg="Validating rules and initiating HeyKoala voice call, please wait...">
+                      <button type="submit" class="dl-btn dl-btn-primary px-3 py-1.5 text-xs">
+                        {{ icon('phone_call', 'w-3.5 h-3.5') }}
+                        <span>Call Now</span>
+                      </button>
+                    </form>
+                    <a href="{{ url_for('doctor.new_discharge', patient_id=p.id) }}" class="dl-btn dl-btn-secondary px-2.5 py-1.5 text-xs">+ Discharge</a>
+                    <a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="text-xs font-semibold text-teal-700 hover:underline px-1.5">Profile</a>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {{ filter_empty_notice('doctor-patients-body', 'No assigned patients match your search or status filter.') }}
+      {% else %}
+        {{ empty_state(
+          'users',
+          'No patients assigned yet',
+          'Register a discharged patient or open the Patient Registry to assign patients to your care panel.',
+          cta_label='Manage Patients',
+          cta_href=url_for('patients.list_patients')
+        ) }}
+      {% endif %}
+    </section>
+
+    <!-- TAB 2: Draft Care Plans Awaiting Approval -->
+    <section role="tabpanel" data-tab-panel="draft-plans" class="hidden">
+      {% if draft_plans %}
+        <div class="space-y-3">
+          {% for plan in draft_plans %}
+          <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="font-semibold text-sm text-slate-900">{{ plan.patient.full_name }} · {{ plan.title }}</div>
+              <div class="text-xs text-slate-600 mt-0.5 tabular-nums">{{ plan.tasks|length }} follow-up tasks awaiting review and approval</div>
             </div>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+            <a href="{{ url_for('doctor.review_care_plan', care_plan_id=plan.id) }}" class="dl-btn dl-btn-primary px-3.5 py-2 text-xs">
+              <span>Review &amp; Approve</span>
+              {{ icon('arrow_right', 'w-3.5 h-3.5') }}
+            </a>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        {{ empty_state(
+          'clipboard_check',
+          'No draft care plans pending review',
+          'Upload a discharge summary PDF or clinical notes to generate a draft care plan for approval.',
+          cta_label='New Discharge Summary',
+          cta_href=url_for('doctor.new_discharge')
+        ) }}
+      {% endif %}
+    </section>
+
+    <!-- TAB 3: Upcoming Appointments -->
+    <section role="tabpanel" data-tab-panel="upcoming-appointments" class="hidden">
+      {% if appointments %}
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200 bg-slate-50/70">
+              <tr>
+                <th class="py-3 px-4 font-semibold">Patient</th>
+                <th class="py-3 px-4 font-semibold">Visit Type</th>
+                <th class="py-3 px-4 font-semibold">Scheduled (IST)</th>
+                <th class="py-3 px-4 font-semibold">Confirmation</th>
+                <th class="py-3 px-4 font-semibold text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for appt in appointments %}
+              <tr class="hover:bg-slate-50/70 transition">
+                <td class="py-3 px-4 font-semibold"><a href="{{ url_for('patients.patient_detail', patient_id=appt.patient_id) }}" class="text-teal-700 hover:underline">{{ appt.patient.full_name }}</a></td>
+                <td class="py-3 px-4 text-slate-800">{{ appt.appointment_type.replace('_', ' ')|title }}</td>
+                <td class="py-3 px-4 text-xs text-slate-600 tabular-nums whitespace-nowrap">{{ appt.scheduled_start|ist }}</td>
+                <td class="py-3 px-4 font-mono text-xs text-slate-800">{{ appt.confirmation_code }}</td>
+                <td class="py-3 px-4 text-right whitespace-nowrap">{{ status_badge(appt.status) }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty_state(
+          'calendar',
+          'No upcoming appointments booked yet',
+          'Manage or book upcoming patient follow-ups in the Appointments schedule.',
+          cta_label='View Appointments',
+          cta_href=url_for('patients.appointments_index')
+        ) }}
+      {% endif %}
+    </section>
   </div>
-  {% else %}
-  <div class="p-8 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">
-    No patients assigned yet. Register a patient or assign them to your care panel.
-  </div>
-  {% endif %}
 </div>
 {% endblock %}

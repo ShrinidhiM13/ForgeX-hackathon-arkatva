@@ -104,16 +104,16 @@
 </head>
 <body class="bg-background text-on-background font-body antialiased min-h-screen">
 
-  <main class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+  <main class="min-h-screen lg:h-screen lg:overflow-hidden grid grid-cols-1 lg:grid-cols-12">
 
     <!-- Left Section: Login Form -->
-    <section aria-label="Sign in form" class="lg:col-span-6 flex flex-col justify-between px-6 py-8 sm:px-12 lg:px-16 xl:px-20 bg-background">
+    <section aria-label="Sign in form" class="lg:col-span-6 lg:h-full lg:overflow-y-auto flex flex-col justify-between px-6 py-4 sm:px-10 lg:px-14 xl:px-16 lg:py-5 bg-background">
 
       <!-- Top Brand Bar -->
-      <header class="flex items-center justify-between gap-4">
+      <header class="flex items-center justify-between gap-4 shrink-0">
         <a href="{{ url_for('auth.landing') }}" class="inline-flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
-          <span class="inline-flex items-center justify-center w-9 h-9 rounded-DEFAULT bg-secondary text-primary" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-DEFAULT bg-secondary text-primary" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M12 3C7.02944 3 3 7.02944 3 12C3 16.9706 7.02944 21 12 21C16.9706 21 21 16.9706 21 12" stroke="#087E83" stroke-width="2" stroke-linecap="round"></path>
               <path d="M18.5 4.5L21 7L18.5 9.5" stroke="#3BAA83" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
               <path d="M12 8.5V15.5M8.5 12H15.5" stroke="#087E83" stroke-width="2" stroke-linecap="round"></path>
@@ -128,21 +128,21 @@
       </header>
 
       <!-- Centered Form Container -->
-      <div class="w-full max-w-md mx-auto my-auto py-8 flex flex-col gap-6">
-        <div class="flex flex-col gap-2">
-          <h1 class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-background text-balance">
+      <div class="w-full max-w-md mx-auto my-auto py-3 flex flex-col gap-3.5">
+        <div class="flex flex-col gap-1">
+          <h1 class="font-headline text-headline-lg-mobile lg:text-[28px] lg:leading-[34px] font-bold tracking-tight text-on-background text-balance">
             Sign in to your care portal
           </h1>
-          <p id="role-subtitle" class="font-body text-body-md text-on-surface-muted text-pretty">
+          <p id="role-subtitle" class="font-body text-body-sm text-on-surface-muted text-pretty">
             Access patient discharge summaries and follow-up schedules.
           </p>
         </div>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
           {% if messages %}
-          <div class="space-y-2" role="status" aria-live="polite">
+          <div class="space-y-1.5" role="status" aria-live="polite">
             {% for category, msg in messages %}
-            <div class="rounded-md border px-4 py-3 flex items-start gap-2.5 text-body-sm {% if category == 'error' %}bg-warning-surface border-warning/30 text-warning{% else %}bg-secondary border-outline-subtle text-on-secondary{% endif %}">
+            <div class="rounded-md border px-3.5 py-2.5 flex items-start gap-2 text-body-sm {% if category == 'error' %}bg-warning-surface border-warning/30 text-warning{% else %}bg-secondary border-outline-subtle text-on-secondary{% endif %}">
               <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5" aria-hidden="true">{{ 'error' if category == 'error' else 'info' }}</span>
               <span>{{ msg }}</span>
             </div>
@@ -152,38 +152,38 @@
         {% endwith %}
 
         <!-- Role Selector: Doctor, Nurse, Admin -->
-        <div class="flex flex-col gap-2">
+        <div class="flex flex-col gap-1.5">
           <span id="role-group-label" class="font-label text-label-md text-on-surface">
             Select Role
           </span>
-          <div role="radiogroup" aria-labelledby="role-group-label" class="grid grid-cols-3 gap-3">
-            <button type="button" role="radio" aria-checked="true" data-role="doctor" data-email-placeholder="doctor@dischargeloop.local" data-subtitle="Access patient discharge summaries and follow-up schedules." class="role-btn flex flex-col items-center justify-center gap-1.5 py-3 px-3 rounded-md border-2 border-primary bg-secondary text-accent-text transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">stethoscope</span>
+          <div role="radiogroup" aria-labelledby="role-group-label" class="grid grid-cols-3 gap-2.5">
+            <button type="button" role="radio" aria-checked="true" data-role="doctor" data-email-placeholder="doctor@dischargeloop.local" data-subtitle="Access patient discharge summaries and follow-up schedules." class="role-btn flex items-center justify-center gap-2 py-2 px-3 rounded-md border-2 border-primary bg-secondary text-accent-text transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">stethoscope</span>
               <span class="font-label text-label-md">Doctor</span>
             </button>
 
-            <button type="button" role="radio" aria-checked="false" data-role="nurse" data-email-placeholder="nurse@dischargeloop.local" data-subtitle="Manage patient check-ins, appointments, and escalations." class="role-btn flex flex-col items-center justify-center gap-1.5 py-3 px-3 rounded-md border border-outline-subtle bg-surface text-on-surface-muted hover:border-primary hover:text-primary transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">clinical_notes</span>
+            <button type="button" role="radio" aria-checked="false" data-role="nurse" data-email-placeholder="nurse@dischargeloop.local" data-subtitle="Manage patient check-ins, appointments, and escalations." class="role-btn flex items-center justify-center gap-2 py-2 px-3 rounded-md border border-outline-subtle bg-surface text-on-surface-muted hover:border-primary hover:text-primary transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">clinical_notes</span>
               <span class="font-label text-label-md">Nurse</span>
             </button>
 
-            <button type="button" role="radio" aria-checked="false" data-role="admin" data-email-placeholder="admin@dischargeloop.local" data-subtitle="Oversee hospital care teams, workflows, and operational settings." class="role-btn flex flex-col items-center justify-center gap-1.5 py-3 px-3 rounded-md border border-outline-subtle bg-surface text-on-surface-muted hover:border-primary hover:text-primary transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">admin_panel_settings</span>
+            <button type="button" role="radio" aria-checked="false" data-role="admin" data-email-placeholder="admin@dischargeloop.local" data-subtitle="Oversee hospital care teams, workflows, and operational settings." class="role-btn flex items-center justify-center gap-2 py-2 px-3 rounded-md border border-outline-subtle bg-surface text-on-surface-muted hover:border-primary hover:text-primary transition-colors duration-state-change cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">admin_panel_settings</span>
               <span class="font-label text-label-md">Admin</span>
             </button>
           </div>
         </div>
 
         <!-- Login Form -->
-        <form id="login-form" method="post" class="flex flex-col gap-5">
-          <div class="flex flex-col gap-1.5">
+        <form id="login-form" method="post" class="flex flex-col gap-3">
+          <div class="flex flex-col gap-1">
             <label for="email-input" class="font-label text-label-md text-on-surface">
               Work Email
             </label>
-            <input id="email-input" name="email" type="email" required autocomplete="email" placeholder="doctor@dischargeloop.local" class="w-full px-4 py-3 rounded-DEFAULT border border-outline bg-surface text-on-surface font-body text-body-md placeholder:text-on-surface-muted/60 focus:border-primary focus:ring-primary" />
+            <input id="email-input" name="email" type="email" required autocomplete="email" placeholder="doctor@dischargeloop.local" class="w-full px-3.5 py-2 rounded-DEFAULT border border-outline bg-surface text-on-surface font-body text-body-md placeholder:text-on-surface-muted/60 focus:border-primary focus:ring-primary" />
           </div>
 
-          <div class="flex flex-col gap-1.5">
+          <div class="flex flex-col gap-1">
             <div class="flex items-center justify-between gap-2">
               <label for="password-input" class="font-label text-label-md text-on-surface">
                 Password
@@ -193,15 +193,15 @@
               </a>
             </div>
             <div class="relative">
-              <input id="password-input" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password" class="w-full pl-4 pr-11 py-3 rounded-DEFAULT border border-outline bg-surface text-on-surface font-body text-body-md placeholder:text-on-surface-muted/60 focus:border-primary focus:ring-primary" />
+              <input id="password-input" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password" class="w-full pl-3.5 pr-10 py-2 rounded-DEFAULT border border-outline bg-surface text-on-surface font-body text-body-md placeholder:text-on-surface-muted/60 focus:border-primary focus:ring-primary" />
               <button id="toggle-password" type="button" aria-label="Show password" class="absolute inset-y-0 right-0 px-3 flex items-center justify-center text-on-surface-muted hover:text-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-r-DEFAULT">
-                <span id="password-eye-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+                <span id="password-eye-icon" class="material-symbols-outlined text-[19px]" aria-hidden="true">visibility</span>
               </button>
             </div>
           </div>
 
           <div class="flex items-center justify-between gap-3">
-            <label class="inline-flex items-center gap-2.5 cursor-pointer">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
               <input id="remember-me" type="checkbox" class="w-4 h-4 rounded-sm border-outline text-primary focus:ring-primary" />
               <span class="font-body text-body-sm text-on-surface-muted">
                 Keep me signed in on this workstation
@@ -209,14 +209,14 @@
             </label>
           </div>
 
-          <button id="submit-btn" type="submit" class="w-full mt-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-DEFAULT bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+          <button id="submit-btn" type="submit" class="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-DEFAULT bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
             <span id="submit-btn-label" class="font-label text-label-lg">Sign In as Doctor</span>
           </button>
         </form>
 
         <!-- Inline Status Feedback -->
-        <div id="login-feedback" class="hidden rounded-md bg-secondary border border-outline-subtle p-4 flex items-start gap-3" role="status">
-          <span class="material-symbols-outlined text-[20px] text-accent-text shrink-0 mt-0.5" aria-hidden="true">info</span>
+        <div id="login-feedback" class="hidden rounded-md bg-secondary border border-outline-subtle p-3 flex items-start gap-2.5" role="status">
+          <span class="material-symbols-outlined text-[18px] text-accent-text shrink-0 mt-0.5" aria-hidden="true">info</span>
           <div class="flex flex-col gap-0.5">
             <p id="login-feedback-title" class="font-headline text-title-sm text-on-secondary">Password reset instructions</p>
             <p id="login-feedback-body" class="font-body text-body-sm text-on-surface-muted">Contact your hospital IT administrator or enter your work email to receive a reset link.</p>
@@ -224,16 +224,16 @@
         </div>
 
         <!-- Quick Demo Login -->
-        <div class="pt-5 border-t border-outline-subtle">
-          <div class="flex items-center justify-between mb-3">
+        <div class="pt-3.5 border-t border-outline-subtle">
+          <div class="flex items-center justify-between mb-2">
             <p class="font-label text-label-sm uppercase tracking-wider text-on-surface-muted">Quick Demo Login</p>
             <span class="font-body text-body-sm text-on-surface-muted">One-click sandbox roles</span>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <form method="post" action="{{ url_for('auth.login') }}" class="h-full">
               <input type="hidden" name="email" value="admin@dischargeloop.local" />
               <input type="hidden" name="password" value="Admin@123" />
-              <button type="submit" class="w-full h-full inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-DEFAULT border border-outline-subtle bg-surface hover:bg-secondary hover:border-primary text-on-surface font-label text-xs whitespace-nowrap transition-colors duration-state-change cursor-pointer">
+              <button type="submit" class="w-full h-full inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-DEFAULT border border-outline-subtle bg-surface hover:bg-secondary hover:border-primary text-on-surface font-label text-xs whitespace-nowrap transition-colors duration-state-change cursor-pointer">
                 <span class="material-symbols-outlined text-[15px] text-on-surface-muted shrink-0" aria-hidden="true">admin_panel_settings</span>
                 <span>Hospital Admin</span>
               </button>
@@ -241,7 +241,7 @@
             <form method="post" action="{{ url_for('auth.login') }}" class="h-full">
               <input type="hidden" name="email" value="doctor@dischargeloop.local" />
               <input type="hidden" name="password" value="Doctor@123" />
-              <button type="submit" class="w-full h-full inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-DEFAULT border border-primary/30 bg-secondary hover:bg-primary hover:text-on-primary text-accent-text font-label text-xs whitespace-nowrap transition-colors duration-state-change cursor-pointer">
+              <button type="submit" class="w-full h-full inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-DEFAULT border border-primary/30 bg-secondary hover:bg-primary hover:text-on-primary text-accent-text font-label text-xs whitespace-nowrap transition-colors duration-state-change cursor-pointer">
                 <span class="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">stethoscope</span>
                 <span>Doctor</span>
               </button>
@@ -249,7 +249,7 @@
             <form method="post" action="{{ url_for('auth.login') }}" class="h-full">
               <input type="hidden" name="email" value="nurse@dischargeloop.local" />
               <input type="hidden" name="password" value="Nurse@123" />
-              <button type="submit" class="w-full h-full inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-DEFAULT border border-outline-subtle bg-surface hover:bg-secondary hover:border-primary text-primary font-label text-xs whitespace-nowrap transition-colors duration-state-change cursor-pointer">
+              <button type="submit" class="w-full h-full inline-flex items-center justify-center gap-1.5 py-2 px-2 rounded-DEFAULT border border-outline-subtle bg-surface hover:bg-secondary hover:border-primary text-primary font-label text-xs whitespace-nowrap transition-colors duration-state-change cursor-pointer">
                 <span class="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">clinical_notes</span>
                 <span>Nurse</span>
               </button>
@@ -259,7 +259,7 @@
       </div>
 
       <!-- Footer Note -->
-      <footer class="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-outline-subtle">
+      <footer class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-outline-subtle shrink-0">
         <span class="font-body text-body-sm text-on-surface-muted">
           &copy; 2026 DischargeLoop
         </span>
@@ -271,20 +271,20 @@
     </section>
 
     <!-- Right Section: Editorial Healthcare Image -->
-    <section aria-label="Hospital care coordination" class="lg:col-span-6 bg-secondary p-6 lg:p-10 flex flex-col justify-between gap-6">
-      <div class="flex-1 rounded-xl overflow-hidden border border-outline-subtle bg-surface shadow-[0_16px_40px_-12px_rgba(24,51,59,0.10)] min-h-[320px]">
+    <section aria-label="Hospital care coordination" class="lg:col-span-6 lg:h-full lg:min-h-0 bg-secondary p-5 lg:p-6 xl:p-8 flex flex-col justify-between gap-4">
+      <div class="relative flex-1 min-h-[260px] lg:min-h-0 rounded-xl overflow-hidden border border-outline-subtle bg-surface shadow-[0_16px_40px_-12px_rgba(24,51,59,0.10)]">
         <img
           src="{{ url_for('static', filename='images/login_clinical_team.jpg') }}"
           alt="A physician and nursing coordinator reviewing a patient care plan together in a bright modern hospital corridor"
-          class="w-full h-full object-cover object-center"
+          class="w-full h-full lg:absolute lg:inset-0 object-cover object-[center_20%]"
         />
       </div>
 
-      <div class="bg-surface border border-outline-subtle rounded-lg p-5 flex items-start gap-4">
-        <div class="w-10 h-10 rounded-DEFAULT bg-secondary text-primary flex items-center justify-center shrink-0">
-          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">verified_user</span>
+      <div class="bg-surface border border-outline-subtle rounded-lg p-4 flex items-start gap-3.5 shrink-0">
+        <div class="w-9 h-9 rounded-DEFAULT bg-secondary text-primary flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[19px]" aria-hidden="true">verified_user</span>
         </div>
-        <div class="flex flex-col gap-1">
+        <div class="flex flex-col gap-0.5">
           <p class="font-headline text-title-sm text-on-surface">
             Coordinated post-discharge follow-up for clinical teams
           </p>

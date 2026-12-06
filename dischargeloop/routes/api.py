@@ -1,4 +1,4 @@
-"""REST JSON APIs for DischargeLoop (patients, summaries, plans, appointments, calls, escalations, TPA, cron)."""
+"""REST JSON APIs for DischargeLoop (patients, summaries, plans, appointments, calls, escalations, cron)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from dischargeloop.models import (
     CarePlan,
     Escalation,
     Patient,
-    TPADocument,
     VoiceCall,
     utcnow,
 )
@@ -141,7 +140,7 @@ def api_create_discharge():
             source_type=data.get("source_type", "form"),
             raw_text=data.get("raw_text", ""),
             notes=data.get("notes"),
-            allow_opus=bool(data.get("allow_opus", False)),
+            allow_opus=bool(data.get("allow_opus", True)),
         )
         db.commit()
         invalidate_patient_cache(
@@ -460,65 +459,6 @@ def api_update_escalation(escalation_id: int):
         nurse_id=esc.patient.assigned_nurse_id if esc.patient else None,
     )
     return jsonify({"id": updated.id, "status": updated.status}), 200
-
-
-@api_bp.route("/tpa-documents", methods=["GET", "POST"])
-@login_required
-def api_tpa_documents():
-    db = current_app.extensions["db"].get_session()
-    if request.method == "GET":
-        docs = [
-            {
-                "id": d.id,
-                "patient_id": d.patient_id,
-                "document_name": d.document_name,
-                "document_type": d.document_type,
-                "status": d.status,
-            }
-            for d in db.scalars(
-                select(TPADocument).options(joinedload(TPADocument.patient)).order_by(TPADocument.created_at.desc())
-            ).all()
-            if can_access_patient(g.current_user, d.patient)
-        ]
-        return jsonify({"tpa_documents": docs}), 200
-
-    data = request.get_json(silent=True) or {}
-    patient_id = int(data.get("patient_id") or 0)
-    patient = db.get(Patient, patient_id)
-    if not patient or not can_access_patient(g.current_user, patient):
-        return jsonify({"error": "Forbidden or patient missing"}), 403
-    status = data.get("status", "pending")
-    if status not in {"pending", "submitted", "completed"}:
-        return jsonify({"error": "Invalid TPA status"}), 400
-
-    now = utcnow()
-    doc = TPADocument(
-        patient_id=patient_id,
-        document_name=data.get("document_name", "TPA Document"),
-        document_type=data.get("document_type", "Claim Form"),
-        tpa_provider=data.get("tpa_provider"),
-        claim_reference=data.get("claim_reference"),
-        status=status,
-        submitted_at=now if status in {"submitted", "completed"} else None,
-        completed_at=now if status == "completed" else None,
-        uploaded_by=g.current_user.id,
-    )
-    db.add(doc)
-    log_timeline_event(
-        db,
-        patient_id=patient_id,
-        event_type="tpa_updated",
-        title=f"TPA document added: {doc.document_name} ({doc.status})",
-        related_entity_type="tpa_document",
-        actor_user_id=g.current_user.id,
-    )
-    db.commit()
-    invalidate_patient_cache(
-        patient_id,
-        doctor_id=patient.assigned_doctor_id,
-        nurse_id=patient.assigned_nurse_id,
-    )
-    return jsonify({"id": doc.id, "status": doc.status}), 201
 
 
 @api_bp.route("/cron/scheduler-tick", methods=["POST"])

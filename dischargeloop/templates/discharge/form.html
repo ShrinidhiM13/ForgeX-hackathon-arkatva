@@ -1,21 +1,23 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
 {% from "components/status_badge.html" import status_badge %}
+{% from "components/ui_macros.html" import page_header %}
 {% block title %}Discharge Summary &amp; Care Plan{% endblock %}
 {% block content %}
 {% if not care_plan %}
-<div class="max-w-3xl mx-auto dl-card p-6 sm:p-8">
-  <div class="flex items-start gap-3 mb-6">
-    <span class="h-10 w-10 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 inline-flex items-center justify-center shrink-0">
-      {{ icon('file_text', 'w-5 h-5') }}
-    </span>
-    <div>
-      <h1 class="text-xl font-bold text-slate-900 tracking-tight">Create or Upload Discharge Summary</h1>
-      <p class="text-sm text-slate-600 mt-1">PyMuPDF extracts text from uploaded PDFs, PII is scrubbed before LLM processing, and Claude drafts a structured care plan for your sign-off.</p>
-    </div>
-  </div>
+{% call page_header(
+  'Upload or Enter Discharge Summary',
+  'Upload a hospital discharge PDF or enter clinical notes to draft a structured post-discharge care plan for review.',
+  breadcrumbs=[('Doctor Workspace', url_for('doctor.dashboard')), ('New Discharge Summary', None)]
+) %}
+  <a href="{{ url_for('patients.list_patients') }}" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">
+    {{ icon('users', 'w-4 h-4') }}
+    <span>View Patients</span>
+  </a>
+{% endcall %}
 
-  <form method="post" enctype="multipart/form-data" data-wait-msg="Redacting PII and extracting structured clinical care plan via Claude AI, please wait..." class="space-y-5 text-sm">
+<div class="max-w-3xl dl-card p-6 sm:p-8">
+  <form method="post" enctype="multipart/form-data" data-wait-msg="Extracting structured clinical care plan from discharge summary, please wait..." class="space-y-5 text-sm">
     <div>
       <label class="block font-semibold text-slate-700 mb-1.5">Patient *</label>
       <select name="patient_id" required class="dl-input">
@@ -31,47 +33,45 @@
     </div>
 
     <div>
-      <label class="block font-semibold text-slate-700 mb-1.5">Or Enter Discharge Summary Text</label>
+      <label class="block font-semibold text-slate-700 mb-1.5">Or Enter Discharge Summary Notes</label>
       <textarea name="raw_text" rows="8" placeholder="Diagnosis, discharge medications, lab tests, wound dressing schedule, and follow-up visit instructions..." class="dl-input min-h-[180px] py-3"></textarea>
     </div>
 
     <div>
-      <label class="block font-semibold text-slate-700 mb-1.5">Clinical Notes</label>
-      <input name="notes" placeholder="Optional clinician notes" class="dl-input" />
+      <label class="block font-semibold text-slate-700 mb-1.5">Additional Clinician Notes</label>
+      <input name="notes" placeholder="Optional clinical observations or priority reminders" class="dl-input" />
     </div>
 
-    <label class="flex items-center gap-2.5 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-      <input type="checkbox" name="allow_opus" value="1" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
-      <span>Allow Claude Opus fallback only if Sonnet extracts zero tasks (high-ambiguity notes)</span>
-    </label>
-
-    <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
+    <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200">
       <span class="inline-flex items-center gap-1.5 text-xs text-slate-500">
         {{ icon('shield_check', 'w-4 h-4 text-teal-600') }}
-        <span>Names, phones &amp; MRNs are masked prior to AI inference</span>
+        <span>Patient identifiers are protected automatically during processing</span>
       </span>
       <button type="submit" class="dl-btn dl-btn-primary px-5 py-2.5 text-sm">
         {{ icon('sparkles', 'w-4 h-4') }}
-        <span>Redact PII &amp; Generate AI Care Plan</span>
+        <span>Generate Draft Care Plan</span>
       </button>
     </div>
   </form>
 </div>
 {% else %}
-<div class="max-w-4xl mx-auto space-y-6">
-  <div class="dl-card p-6 sm:p-8">
-    <div class="flex flex-wrap items-start justify-between gap-4 mb-4 pb-4 border-b border-slate-100">
-      <div>
-        <h1 class="text-xl font-bold text-slate-900 tracking-tight">Review AI Care Plan: {{ care_plan.title }}</h1>
-        <p class="text-sm text-slate-600 mt-1">
-          Patient: <strong class="text-slate-900">{{ care_plan.patient.full_name }}</strong> (<span class="font-mono text-xs">{{ care_plan.patient.mrn }}</span>)
-          · Extracted with <span class="font-medium">{{ summary.model_used if summary else 'Claude' }}</span>
-        </p>
-      </div>
-      {{ status_badge(care_plan.status) }}
-    </div>
+{% call page_header(
+  'Review AI Care Plan: ' ~ care_plan.title,
+  'Patient: ' ~ care_plan.patient.full_name ~ ' (' ~ care_plan.patient.mrn ~ ')',
+  breadcrumbs=[('Patients', url_for('patients.list_patients')), (care_plan.patient.full_name, url_for('patients.patient_detail', patient_id=care_plan.patient_id)), ('Review Care Plan', None)]
+) %}
+  {{ status_badge(care_plan.status) }}
+  <a href="{{ url_for('patients.patient_detail', patient_id=care_plan.patient_id) }}" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">Back to Patient</a>
+{% endcall %}
 
-    <p class="text-sm text-slate-700 leading-relaxed mb-6">{{ care_plan.summary }}</p>
+<div class="space-y-6">
+  <div class="dl-card p-6 sm:p-8">
+    {% if care_plan.summary %}
+    <div class="mb-6 pb-5 border-b border-slate-100">
+      <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Clinical Summary</div>
+      <p class="text-sm text-slate-700 leading-relaxed">{{ care_plan.summary }}</p>
+    </div>
+    {% endif %}
 
     {% if care_plan.medications_json %}
     <div class="mb-6">
@@ -79,7 +79,7 @@
         {{ icon('pill', 'w-4 h-4 text-teal-600') }}
         <span>Extracted Medications</span>
       </h2>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
         {% for m in care_plan.medications_json %}
         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
           <div class="font-bold text-slate-900">{{ m.name }} {{ m.dosage }}</div>
@@ -93,7 +93,7 @@
     <form method="post" action="{{ url_for('doctor.approve_plan_view', care_plan_id=care_plan.id) }}" data-wait-msg="Approving care plan and auto-scheduling IST reminder calls, please wait...">
       <h2 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
         {{ icon('clipboard_check', 'w-4 h-4 text-teal-600') }}
-        <span>Extracted Follow-Up Tasks (Check tasks to approve &amp; schedule calls)</span>
+        <span>Follow-Up Tasks (Select tasks to approve &amp; schedule reminders)</span>
       </h2>
       <div class="space-y-2.5 mb-6">
         {% for task in care_plan.tasks %}
@@ -104,7 +104,7 @@
               <span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 text-xs font-bold uppercase mr-1">{{ task.task_type }}</span>
               {{ task.title }}
             </div>
-            <div class="text-xs text-slate-600 mt-1 tabular-nums">{{ task.description }} · Due {{ task.due_at|ist }} · Call: {{ 'Yes' if task.requires_call else 'No' }}</div>
+            <div class="text-xs text-slate-600 mt-1 tabular-nums">{{ task.description }} · Due {{ task.due_at|ist }} · Voice Reminder: {{ 'Yes' if task.requires_call else 'No' }}</div>
           </div>
           {{ status_badge(task.approval_status) }}
         </label>
@@ -112,8 +112,8 @@
       </div>
 
       {% if care_plan.status == 'draft' %}
-      <div class="flex items-center justify-between gap-4 pt-2">
-        <a href="{{ url_for('patients.patient_detail', patient_id=care_plan.patient_id) }}" class="text-xs font-semibold text-slate-600 hover:text-slate-900">Back to Patient</a>
+      <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200">
+        <a href="{{ url_for('patients.patient_detail', patient_id=care_plan.patient_id) }}" class="text-xs font-semibold text-slate-600 hover:text-slate-900">Cancel &amp; Return to Patient</a>
         <button type="submit" class="dl-btn dl-btn-primary px-5 py-2.5 text-sm">
           {{ icon('check_circle', 'w-4 h-4') }}
           <span>Approve Care Plan &amp; Auto-Schedule Voice Calls</span>
@@ -122,16 +122,6 @@
       {% endif %}
     </form>
   </div>
-
-  {% if summary and summary.redacted_text %}
-  <details class="dl-card p-5">
-    <summary class="cursor-pointer flex items-center justify-between text-sm font-bold text-slate-800">
-      <span class="inline-flex items-center gap-2">{{ icon('shield_check', 'w-4 h-4 text-teal-600') }} Privacy Audit: PII-Redacted Text Sent to LLM</span>
-      <span class="dl-chevron text-slate-500">{{ icon('chevron_down', 'w-4 h-4') }}</span>
-    </summary>
-    <pre class="dl-scroll text-xs bg-slate-50 border border-slate-200 rounded-xl p-4 mt-3 whitespace-pre-wrap text-slate-600 font-mono max-h-72 overflow-y-auto">{{ summary.redacted_text }}</pre>
-  </details>
-  {% endif %}
 </div>
 {% endif %}
 {% endblock %}

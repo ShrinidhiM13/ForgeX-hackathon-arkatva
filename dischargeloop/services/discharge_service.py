@@ -44,7 +44,7 @@ def create_discharge_and_generate_plan(
     pdf_bytes: bytes | None = None,
     original_filename: str | None = None,
     notes: str | None = None,
-    allow_opus: bool = False,
+    allow_opus: bool = True,
 ) -> tuple[DischargeSummary, CarePlan]:
     """Ingest discharge form or PDF, redact PII, run LangGraph extraction, and draft care plan."""
     patient = session.get(Patient, patient_id)

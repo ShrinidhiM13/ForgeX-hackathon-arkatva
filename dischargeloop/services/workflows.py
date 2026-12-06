@@ -124,7 +124,7 @@ def build_discharge_extraction_graph(pii_redactor: PIIRedactor, llm_router: LLMR
             tier="sonnet",
             max_tokens=1400,
         )
-        if not parsed.tasks and state.get("allow_opus", False):
+        if not parsed.tasks and state.get("allow_opus", True):
             parsed, model_used = llm_router.invoke_structured(
                 schema=DischargeExtractionSchema,
                 system_prompt=sys_prompt,

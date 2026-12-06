@@ -68,3 +68,53 @@ def test_call_outcome_and_escalation_graphs_use_haiku(test_context):
     assert esc["ai_summary"]
     assert esc["pending_action"]
     assert llm_calls[-1]["tier"] == "haiku"
+
+
+def test_discharge_graph_auto_falls_back_to_opus_when_sonnet_extracts_zero_tasks(test_context):
+    app = test_context["app"]
+    pii: PIIRedactor = app.extensions["pii_redactor"]
+    calls: list[str] = []
+
+    def fallback_mock(*, mode: str, model: str, tier: str, system_prompt: str, user_prompt: str, schema=None):
+        calls.append(tier)
+        if tier == "sonnet":
+            return {
+                "diagnosis_summary": "Ambiguous clinical note",
+                "care_plan_title": "Draft Plan",
+                "medications": [],
+                "tasks": [],
+                "general_instructions": [],
+            }
+        return {
+            "diagnosis_summary": "Resolved post-op note",
+            "care_plan_title": "Post-Op Follow-Up",
+            "medications": [],
+            "tasks": [
+                {
+                    "task_type": "follow_up",
+                    "title": "Clinic Review",
+                    "description": "Routine check",
+                    "days_after_discharge": 3,
+                    "preferred_hour": 10,
+                    "reminder_hours_before": 24,
+                    "requires_call": True,
+                }
+            ],
+            "general_instructions": [],
+        }
+
+    router = LLMRouter(
+        settings=app.extensions["settings"],
+        redis_store=app.extensions["redis_store"],
+        mock_handler=fallback_mock,
+    )
+    graph = build_discharge_extraction_graph(pii, router)
+    res = graph.invoke(
+        {
+            "raw_text": "Brief discharge summary requiring deeper clinical extraction.",
+            "discharge_date": date(2026, 12, 6),
+        }
+    )
+    assert calls == ["sonnet", "opus"]
+    assert res["model_used"] == "anthropic/claude-opus-5.5"
+    assert len(res["normalized_tasks"]) == 1

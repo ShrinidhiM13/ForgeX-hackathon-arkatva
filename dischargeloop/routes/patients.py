@@ -1,4 +1,4 @@
-"""Patient registry, caregiver management, care timeline, appointments, calls, and TPA docs."""
+"""Patient registry, caregiver management, care timeline, appointments, and calls."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from dischargeloop.models import (
     Appointment,
     Caregiver,
     Patient,
-    TPADocument,
     User,
     VoiceCall,
     utcnow,
@@ -173,7 +172,6 @@ def patient_detail(patient_id: int):
         appointments=data["appointments"],
         calls=data["calls"],
         escalations=data["escalations"],
-        tpa_docs=data["tpa_docs"],
         timeline=data["timeline"],
         slots=data["slots"],
     )
@@ -214,117 +212,6 @@ def add_caregiver(patient_id: int):
     )
     flash(f"Added caregiver {full_name}.", "success")
     return redirect(url_for("patients.patient_detail", patient_id=patient_id))
-
-
-@patients_bp.route("/patients/<int:patient_id>/tpa", methods=["POST"])
-@login_required
-def create_tpa_document(patient_id: int):
-    db = current_app.extensions["db"].get_session()
-    patient = db.get(Patient, patient_id)
-    if not patient:
-        abort(404)
-    if not can_access_patient(g.current_user, patient):
-        abort(403)
-
-    doc_name = (request.form.get("document_name") or "").strip()
-    doc_type = (request.form.get("document_type") or "Insurance Claim").strip()
-    tpa_provider = (request.form.get("tpa_provider") or "").strip() or None
-    claim_ref = (request.form.get("claim_reference") or "").strip() or None
-    status = (request.form.get("status") or "pending").strip()
-    if status not in {"pending", "submitted", "completed"}:
-        status = "pending"
-    if not doc_name:
-        flash("Document name is required.", "error")
-        return redirect(url_for("patients.patient_detail", patient_id=patient_id))
-
-    uploaded = request.files.get("tpa_file")
-    file_name = None
-    storage_path = None
-    if uploaded and uploaded.filename:
-        settings = current_app.extensions["settings"]
-        os.makedirs(settings.upload_dir, exist_ok=True)
-        file_name = secure_filename(uploaded.filename)
-        dest = Path(settings.upload_dir) / f"tpa_{patient_id}_{uuid.uuid4().hex[:8]}_{file_name}"
-        dest.write_bytes(uploaded.read())
-        storage_path = str(dest)
-        if status == "pending":
-            status = "submitted"
-
-    now = utcnow()
-    doc = TPADocument(
-        patient_id=patient_id,
-        document_name=doc_name,
-        document_type=doc_type,
-        tpa_provider=tpa_provider,
-        claim_reference=claim_ref,
-        file_name=file_name,
-        storage_path=storage_path,
-        status=status,
-        submitted_at=now if status in {"submitted", "completed"} else None,
-        completed_at=now if status == "completed" else None,
-        uploaded_by=g.current_user.id,
-        notes=(request.form.get("notes") or "").strip() or None,
-    )
-    db.add(doc)
-    log_timeline_event(
-        db,
-        patient_id=patient_id,
-        event_type="tpa_updated",
-        title=f"TPA document added: {doc_name} ({status})",
-        description=f"Provider: {tpa_provider or 'N/A'} | Claim: {claim_ref or 'N/A'}",
-        related_entity_type="tpa_document",
-        actor_user_id=g.current_user.id,
-    )
-    db.commit()
-    invalidate_patient_cache(
-        patient_id,
-        doctor_id=patient.assigned_doctor_id,
-        nurse_id=patient.assigned_nurse_id,
-    )
-    flash(f"TPA document '{doc_name}' tracked as {status}.", "success")
-    return redirect(url_for("patients.patient_detail", patient_id=patient_id))
-
-
-@patients_bp.route("/tpa/<int:doc_id>/status", methods=["POST"])
-@login_required
-def update_tpa_status(doc_id: int):
-    db = current_app.extensions["db"].get_session()
-    doc = db.get(TPADocument, doc_id)
-    if not doc:
-        abort(404)
-    if not can_access_patient(g.current_user, doc.patient):
-        abort(403)
-
-    new_status = (request.form.get("status") or "").strip()
-    if new_status not in {"pending", "submitted", "completed"}:
-        flash("Invalid TPA status.", "error")
-        return redirect(request.referrer or url_for("patients.patient_detail", patient_id=doc.patient_id))
-
-    now = utcnow()
-    doc.status = new_status
-    if new_status == "submitted" and not doc.submitted_at:
-        doc.submitted_at = now
-    if new_status == "completed":
-        doc.submitted_at = doc.submitted_at or now
-        doc.completed_at = now
-
-    log_timeline_event(
-        db,
-        patient_id=doc.patient_id,
-        event_type="tpa_updated",
-        title=f"TPA document {new_status}: {doc.document_name}",
-        related_entity_type="tpa_document",
-        related_entity_id=doc.id,
-        actor_user_id=g.current_user.id,
-    )
-    db.commit()
-    invalidate_patient_cache(
-        doc.patient_id,
-        doctor_id=doc.patient.assigned_doctor_id if doc.patient else None,
-        nurse_id=doc.patient.assigned_nurse_id if doc.patient else None,
-    )
-    flash(f"Updated TPA status to {new_status}.", "success")
-    return redirect(url_for("patients.patient_detail", patient_id=doc.patient_id))
 
 
 @patients_bp.route("/appointments", methods=["GET", "POST"])

@@ -1,115 +1,137 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
 {% from "components/status_badge.html" import status_badge %}
+{% from "components/ui_macros.html" import page_header, list_toolbar, empty_state, filter_empty_notice %}
 {% block title %}Voice Calls &amp; Transcripts{% endblock %}
 {% block content %}
-<div class="dl-card p-6 sm:p-7">
-  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-    <div>
-      <h1 class="text-xl font-bold text-slate-900 tracking-tight">HeyKoala Automated Voice Call Logs &amp; Transcripts (IST)</h1>
-      <p class="text-xs text-slate-500 mt-0.5">Complete audit history of outbound calls, lifecycle webhook attempts, audio recordings, and Agent vs. User dialogue.</p>
-    </div>
-    <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold tabular-nums">{{ calls|length }} Records</span>
-  </div>
+{% call page_header(
+  'Voice Calls & Transcripts',
+  'Audit history of outbound voice reminders, call recordings, lifecycle webhook attempts, and Agent vs. Patient transcripts (IST).'
+) %}
+  <a href="{{ url_for('patients.list_patients') }}" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">
+    {{ icon('users', 'w-4 h-4') }}
+    <span>View Patients</span>
+  </a>
+{% endcall %}
 
+<div class="dl-card p-5 sm:p-6">
   {% if calls %}
-  <div class="space-y-4">
-    {% for c in calls %}
-    <div class="border border-slate-200 rounded-xl p-5 bg-slate-50/40">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    {{ list_toolbar(
+      'calls-list',
+      search_placeholder='Search by patient name, phone, purpose, outcome, or room...',
+      filters=[('all', 'All'), ('scheduled', 'Scheduled'), ('in_progress', 'In Progress'), ('retry_scheduled', 'Retry'), ('completed', 'Completed'), ('exhausted', 'Exhausted')],
+      count_label=(calls|length ~ ' records')
+    ) }}
+
+    <div id="calls-list" class="space-y-4">
+      {% for c in calls %}
+      <div
+        data-filter-item
+        data-status="{{ c.status|lower }}"
+        data-search-text="#{{ c.id }} {{ c.patient.full_name }} {{ c.to_number }} {{ c.call_purpose.replace('_', ' ') }} {{ c.outcome or '' }} {{ c.room_name or '' }}"
+        class="border border-slate-200 rounded-xl p-5 bg-slate-50/40"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-xs text-slate-500 tabular-nums">#{{ c.id }}</span>
+              <a href="{{ url_for('patients.patient_detail', patient_id=c.patient_id) }}" class="text-base font-bold text-teal-700 hover:underline">{{ c.patient.full_name }}</a>
+              <span class="text-xs text-slate-600">· {{ c.recipient_type|title }} (<span class="font-mono tabular-nums">{{ c.to_number }}</span>)</span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700">{{ c.call_purpose.replace('_', ' ')|title }}</span>
+              {{ status_badge(c.status, (c.status ~ ' · ' ~ (c.outcome or 'pending'))) }}
+            </div>
+            <div class="text-xs text-slate-500 mt-2 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+              <span>Scheduled: <strong class="text-slate-700">{{ c.scheduled_for|ist }}</strong></span>
+              {% if c.completed_at %}<span>Completed: <strong class="text-slate-700">{{ c.completed_at|ist }}</strong></span>{% endif %}
+              {% if c.duration_seconds is not none %}<span>Duration: <strong class="text-slate-700">{{ c.duration_seconds }}s</strong></span>{% endif %}
+              <span>Attempts: {{ c.attempt_count }}/{{ c.max_retries }}</span>
+              {% if c.room_name %}<span class="font-mono">Room: {{ c.room_name }}</span>{% endif %}
+              {% if c.sip_call_id %}<span class="font-mono">SIP: {{ c.sip_call_id }}</span>{% endif %}
+            </div>
+          </div>
+
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-mono text-xs text-slate-500 tabular-nums">#{{ c.id }}</span>
-            <a href="{{ url_for('patients.patient_detail', patient_id=c.patient_id) }}" class="text-base font-bold text-teal-700 hover:underline">{{ c.patient.full_name }}</a>
-            <span class="text-xs text-slate-600">· {{ c.recipient_type|title }} (<span class="font-mono tabular-nums">{{ c.to_number }}</span>)</span>
-            <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700">{{ c.call_purpose.replace('_', ' ')|title }}</span>
-            {{ status_badge(c.status, (c.status ~ ' · ' ~ (c.outcome or 'pending'))) }}
-          </div>
-          <div class="text-xs text-slate-500 mt-2 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
-            <span>Scheduled: <strong class="text-slate-700">{{ c.scheduled_for|ist }}</strong></span>
-            {% if c.completed_at %}<span>Completed: <strong class="text-slate-700">{{ c.completed_at|ist }}</strong></span>{% endif %}
-            {% if c.duration_seconds is not none %}<span>Duration: <strong class="text-slate-700">{{ c.duration_seconds }}s</strong></span>{% endif %}
-            <span>Attempts: {{ c.attempt_count }}/{{ c.max_retries }}</span>
-            {% if c.room_name %}<span class="font-mono">Room: {{ c.room_name }}</span>{% endif %}
-            {% if c.sip_call_id %}<span class="font-mono">SIP: {{ c.sip_call_id }}</span>{% endif %}
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          {% if c.status in ('scheduled', 'retry_scheduled', 'queued') %}
-          <form method="post" action="{{ url_for('patients.dispatch_call_now', call_id=c.id) }}" data-wait-msg="Dispatching Call #{{ c.id }} to {{ c.to_number }}, please wait...">
-            <button class="dl-btn dl-btn-primary px-3 py-1.5 text-xs">
-              {{ icon('phone_call', 'w-3.5 h-3.5') }}
-              <span>Dispatch Now</span>
-            </button>
-          </form>
-          {% endif %}
-          {% if c.room_name or c.status != 'scheduled' %}
-          <form method="post" action="{{ url_for('patients.sync_call_now', call_id=c.id) }}" data-wait-msg="Syncing recording &amp; User/Agent transcript from HeyKoala for Call #{{ c.id }}, please wait...">
-            <button class="dl-btn dl-btn-secondary px-3 py-1.5 text-xs">
-              {{ icon('refresh', 'w-3.5 h-3.5') }}
-              <span>Sync Transcript &amp; Audio</span>
-            </button>
-          </form>
-          {% endif %}
-        </div>
-      </div>
-
-      {% if c.outcome_summary %}
-      <p class="text-xs text-slate-700 mt-3"><strong>Outcome Summary:</strong> {{ c.outcome_summary }}</p>
-      {% endif %}
-
-      {% if c.recording_url %}
-      <div class="mt-3 p-3 rounded-lg bg-white border border-slate-200">
-        <div class="text-[11px] font-semibold text-slate-600 mb-1.5 inline-flex items-center gap-1.5">{{ icon('volume_2', 'w-3.5 h-3.5 text-teal-600') }} Call Recording Audio</div>
-        <audio controls preload="none" src="{{ c.recording_url }}" class="w-full h-9"></audio>
-      </div>
-      {% endif %}
-
-      {% if c.transcript %}
-      <div class="mt-3">
-        <div class="text-[11px] font-semibold text-slate-600 mb-1">Conversation Transcript (Agent vs User / Patient)</div>
-        <pre class="dl-scroll text-xs font-mono bg-white border border-slate-200 rounded-lg p-3.5 whitespace-pre-wrap text-slate-800 max-h-64 overflow-y-auto">{{ c.transcript }}</pre>
-      </div>
-      {% else %}
-      <div class="mt-3 text-xs text-slate-500 italic">Transcript not yet generated. Click “Sync Transcript &amp; Audio” after the call ends if webhook delivery was delayed.</div>
-      {% endif %}
-
-      {% if c.attempts %}
-      <details class="mt-3 text-xs">
-        <summary class="cursor-pointer font-semibold text-teal-700 hover:underline inline-flex items-center gap-1">
-          <span>All Attempt Records &amp; Webhook Events ({{ c.attempts|length }})</span>
-          <span class="dl-chevron">{{ icon('chevron_down', 'w-3.5 h-3.5') }}</span>
-        </summary>
-        <div class="mt-2 space-y-2">
-          {% for a in c.attempts %}
-          <div class="bg-white border border-slate-200 rounded-lg p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-800">
-              <span>Attempt #{{ a.attempt_number }} · Status: {{ a.status }}{% if a.outcome %} · Outcome: {{ a.outcome }}{% endif %}</span>
-              <span class="text-slate-500 font-normal tabular-nums">
-                Started: {{ a.started_at|ist_short }}
-                {% if a.ended_at %} · Ended: {{ a.ended_at|ist_short }}{% endif %}
-                {% if a.duration_seconds is not none %} · {{ a.duration_seconds }}s{% endif %}
-              </span>
-            </div>
-            {% if a.error_message %}<div class="text-rose-700 mt-1">Error: {{ a.error_message }}</div>{% endif %}
-            {% if a.events %}
-            <div class="mt-2 text-[11px] text-slate-600 font-mono space-y-0.5 border-t border-slate-100 pt-2">
-              {% for ev in a.events %}
-              <div>[{{ ev.received_at_ist or (ev.timestamp|ist_short) }}] {{ ev.event or ev.event_type or 'event' }} {% if ev.status %}({{ ev.status }}){% endif %} {% if ev.duration_seconds %}· {{ ev.duration_seconds }}s{% endif %}</div>
-              {% endfor %}
-            </div>
+            {% if c.status in ('scheduled', 'retry_scheduled', 'queued') %}
+            <form method="post" action="{{ url_for('patients.dispatch_call_now', call_id=c.id) }}" data-wait-msg="Dispatching Call #{{ c.id }} to {{ c.to_number }}, please wait...">
+              <button class="dl-btn dl-btn-primary px-3 py-1.5 text-xs">
+                {{ icon('phone_call', 'w-3.5 h-3.5') }}
+                <span>Dispatch Now</span>
+              </button>
+            </form>
+            {% endif %}
+            {% if c.room_name or c.status != 'scheduled' %}
+            <form method="post" action="{{ url_for('patients.sync_call_now', call_id=c.id) }}" data-wait-msg="Syncing recording &amp; User/Agent transcript from HeyKoala for Call #{{ c.id }}, please wait...">
+              <button class="dl-btn dl-btn-secondary px-3 py-1.5 text-xs">
+                {{ icon('refresh', 'w-3.5 h-3.5') }}
+                <span>Sync Transcript &amp; Audio</span>
+              </button>
+            </form>
             {% endif %}
           </div>
-          {% endfor %}
         </div>
-      </details>
-      {% endif %}
+
+        {% if c.outcome_summary %}
+        <p class="text-xs text-slate-700 mt-3"><strong>Outcome Summary:</strong> {{ c.outcome_summary }}</p>
+        {% endif %}
+
+        {% if c.recording_url %}
+        <div class="mt-3 p-3 rounded-lg bg-white border border-slate-200">
+          <div class="text-[11px] font-semibold text-slate-600 mb-1.5 inline-flex items-center gap-1.5">{{ icon('volume_2', 'w-3.5 h-3.5 text-teal-600') }} Call Recording Audio</div>
+          <audio controls preload="none" src="{{ c.recording_url }}" class="w-full h-9"></audio>
+        </div>
+        {% endif %}
+
+        {% if c.transcript %}
+        <div class="mt-3">
+          <div class="text-[11px] font-semibold text-slate-600 mb-1">Conversation Transcript (Agent vs User / Patient)</div>
+          <pre class="dl-scroll text-xs font-mono bg-white border border-slate-200 rounded-lg p-3.5 whitespace-pre-wrap text-slate-800 max-h-64 overflow-y-auto">{{ c.transcript }}</pre>
+        </div>
+        {% else %}
+        <div class="mt-3 text-xs text-slate-500 italic">Transcript not yet generated. Click “Sync Transcript &amp; Audio” after the call ends if webhook delivery was delayed.</div>
+        {% endif %}
+
+        {% if c.attempts %}
+        <details class="mt-3 text-xs">
+          <summary class="cursor-pointer font-semibold text-teal-700 hover:underline inline-flex items-center gap-1">
+            <span>All Attempt Records &amp; Webhook Events ({{ c.attempts|length }})</span>
+            <span class="dl-chevron">{{ icon('chevron_down', 'w-3.5 h-3.5') }}</span>
+          </summary>
+          <div class="mt-2 space-y-2">
+            {% for a in c.attempts %}
+            <div class="bg-white border border-slate-200 rounded-lg p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-800">
+                <span>Attempt #{{ a.attempt_number }} · Status: {{ a.status }}{% if a.outcome %} · Outcome: {{ a.outcome }}{% endif %}</span>
+                <span class="text-slate-500 font-normal tabular-nums">
+                  Started: {{ a.started_at|ist_short }}
+                  {% if a.ended_at %} · Ended: {{ a.ended_at|ist_short }}{% endif %}
+                  {% if a.duration_seconds is not none %} · {{ a.duration_seconds }}s{% endif %}
+                </span>
+              </div>
+              {% if a.error_message %}<div class="text-rose-700 mt-1">Error: {{ a.error_message }}</div>{% endif %}
+              {% if a.events %}
+              <div class="mt-2 text-[11px] text-slate-600 font-mono space-y-0.5 border-t border-slate-100 pt-2">
+                {% for ev in a.events %}
+                <div>[{{ ev.received_at_ist or (ev.timestamp|ist_short) }}] {{ ev.event or ev.event_type or 'event' }} {% if ev.status %}({{ ev.status }}){% endif %} {% if ev.duration_seconds %}· {{ ev.duration_seconds }}s{% endif %}</div>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </details>
+        {% endif %}
+      </div>
+      {% endfor %}
     </div>
-    {% endfor %}
-  </div>
+    {{ filter_empty_notice('calls-list', 'No voice call logs match your search or status filter.') }}
   {% else %}
-  <div class="p-8 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">No voice calls recorded yet.</div>
+    {{ empty_state(
+      'phone_call',
+      'No voice calls recorded yet',
+      'Outbound follow-up calls are scheduled automatically upon care plan approval, or can be initiated from any patient profile.',
+      cta_label='Open Patient Registry',
+      cta_href=url_for('patients.list_patients')
+    ) }}
   {% endif %}
 </div>
 {% endblock %}

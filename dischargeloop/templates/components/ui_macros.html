@@ -1,0 +1,181 @@
+{% from "components/icons.html" import icon %}
+
+{# Standardized Page Header with optional breadcrumb trail and right-aligned action bar #}
+{% macro page_header(title, subtitle=None, breadcrumbs=None) -%}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+  <div class="min-w-0">
+    {% if breadcrumbs %}
+    <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-medium text-slate-500 mb-1.5 flex-wrap">
+      {% for label, href in breadcrumbs %}
+        {% if not loop.first %}
+          <span class="text-slate-400" aria-hidden="true">{{ icon('chevron_right', 'w-3.5 h-3.5') }}</span>
+        {% endif %}
+        {% if href %}
+          <a href="{{ href }}" class="hover:text-teal-700 transition">{{ label }}</a>
+        {% else %}
+          <span class="text-slate-800 font-semibold truncate max-w-[260px]" aria-current="page">{{ label }}</span>
+        {% endif %}
+      {% endfor %}
+    </nav>
+    {% endif %}
+    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">{{ title }}</h1>
+    {% if subtitle %}
+    <p class="text-sm text-slate-600 mt-1">{{ subtitle }}</p>
+    {% endif %}
+  </div>
+  {% if caller is defined %}
+  <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+    {{ caller() }}
+  </div>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{# Clean Search + Status Filter Pills Toolbar #}
+{% macro list_toolbar(target_id, search_placeholder="Search...", filters=None, count_label=None) -%}
+<div data-filter-toolbar="{{ target_id }}" class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 mb-4 border-b border-slate-200">
+  <div class="relative flex-1 max-w-md">
+    <span class="absolute inset-y-0 left-3 flex items-center text-slate-400 pointer-events-none">
+      {{ icon('search', 'w-4 h-4') }}
+    </span>
+    <input
+      type="search"
+      data-filter-search
+      aria-label="{{ search_placeholder }}"
+      placeholder="{{ search_placeholder }}"
+      class="dl-input pl-9 pr-3 py-1.5 text-sm min-h-[2.375rem]"
+    />
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2">
+    {% if filters %}
+    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
+      {% for value, label in filters %}
+      <button
+        type="button"
+        data-filter-pill="{{ value }}"
+        aria-pressed="{{ 'true' if loop.first else 'false' }}"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer {% if loop.first %}bg-teal-50 text-teal-800 border-teal-200{% else %}bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900{% endif %}"
+      >
+        {{ label }}
+      </button>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if count_label is not none %}
+    <span data-filter-count="{{ target_id }}" class="text-xs font-medium text-slate-500 tabular-nums pl-1">{{ count_label }}</span>
+    {% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{# Consistent Empty State with icon, message, and direct CTA #}
+{% macro empty_state(icon_name, title, description, cta_label=None, cta_href=None, cta_drawer=None) -%}
+<div class="p-10 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center flex flex-col items-center justify-center">
+  <span class="h-12 w-12 rounded-xl bg-white border border-slate-200 text-teal-600 inline-flex items-center justify-center mb-3 shadow-sm">
+    {{ icon(icon_name, 'w-5 h-5') }}
+  </span>
+  <h3 class="text-sm font-bold text-slate-900">{{ title }}</h3>
+  <p class="text-xs text-slate-600 mt-1 max-w-md">{{ description }}</p>
+  {% if cta_label and cta_drawer %}
+  <button type="button" data-open-drawer="{{ cta_drawer }}" class="dl-btn dl-btn-primary px-4 py-2 text-xs mt-4">
+    {{ icon('plus', 'w-3.5 h-3.5') }}
+    <span>{{ cta_label }}</span>
+  </button>
+  {% elif cta_label and cta_href %}
+  <a href="{{ cta_href }}" class="dl-btn dl-btn-primary px-4 py-2 text-xs mt-4">
+    {{ icon('plus', 'w-3.5 h-3.5') }}
+    <span>{{ cta_label }}</span>
+  </a>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{# Empty Search Match State (hidden until search/filter yields 0 rows) #}
+{% macro filter_empty_notice(target_id, message="No matching records found for your current search or filter.") -%}
+<div data-filter-empty="{{ target_id }}" class="hidden p-8 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">
+  {{ message }}
+</div>
+{%- endmacro %}
+
+{# Right-Side Slide-Over Drawer Sheet #}
+{% macro slide_drawer(id, title, subtitle=None, icon_name="plus", width_cls="max-w-lg") -%}
+<div
+  id="{{ id }}"
+  data-overlay-container="drawer"
+  data-open="false"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="{{ id }}-title"
+  class="hidden fixed inset-0 z-50 flex justify-end"
+>
+  <div data-drawer-backdrop class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] opacity-0 transition-opacity duration-200"></div>
+  <div data-drawer-panel class="relative z-10 w-full {{ width_cls }} h-full bg-white border-l border-slate-200 shadow-2xl flex flex-col translate-x-full transition-transform duration-200 ease-out">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 shrink-0">
+      <div class="flex items-start gap-3 min-w-0">
+        <span class="h-9 w-9 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 inline-flex items-center justify-center shrink-0">
+          {{ icon(icon_name, 'w-4 h-4') }}
+        </span>
+        <div class="min-w-0">
+          <h2 id="{{ id }}-title" class="text-base font-bold text-slate-900">{{ title }}</h2>
+          {% if subtitle %}
+          <p class="text-xs text-slate-500 mt-0.5">{{ subtitle }}</p>
+          {% endif %}
+        </div>
+      </div>
+      <button
+        type="button"
+        data-close-drawer
+        aria-label="Close panel"
+        class="h-8 w-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition shrink-0"
+      >
+        {{ icon('x', 'w-4 h-4') }}
+      </button>
+    </div>
+    <div class="dl-scroll flex-1 overflow-y-auto px-6 py-5">
+      {{ caller() }}
+    </div>
+  </div>
+</div>
+{%- endmacro %}
+
+{# Centered Modal Dialog #}
+{% macro center_modal(id, title, subtitle=None, icon_name="sliders", width_cls="max-w-md") -%}
+<div
+  id="{{ id }}"
+  data-overlay-container="modal"
+  data-open="false"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="{{ id }}-title"
+  class="hidden fixed inset-0 z-50 flex items-center justify-center p-4"
+>
+  <div data-drawer-backdrop class="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] opacity-0 transition-opacity duration-200"></div>
+  <div data-drawer-panel class="relative z-10 w-full {{ width_cls }} bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden scale-95 opacity-0 transition-all duration-200 ease-out">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
+      <div class="flex items-start gap-3 min-w-0">
+        <span class="h-9 w-9 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 inline-flex items-center justify-center shrink-0">
+          {{ icon(icon_name, 'w-4 h-4') }}
+        </span>
+        <div class="min-w-0">
+          <h2 id="{{ id }}-title" class="text-base font-bold text-slate-900">{{ title }}</h2>
+          {% if subtitle %}
+          <p class="text-xs text-slate-500 mt-0.5">{{ subtitle }}</p>
+          {% endif %}
+        </div>
+      </div>
+      <button
+        type="button"
+        data-close-drawer
+        aria-label="Close modal"
+        class="h-8 w-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition shrink-0"
+      >
+        {{ icon('x', 'w-4 h-4') }}
+      </button>
+    </div>
+    <div class="dl-scroll max-h-[80vh] overflow-y-auto px-6 py-5">
+      {{ caller() }}
+    </div>
+  </div>
+</div>
+{%- endmacro %}

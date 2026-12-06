@@ -38,7 +38,7 @@ def create_app(
         static_folder="static",
     )
     app.secret_key = settings.secret_key
-    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB PDF/TPA upload cap
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16 MB PDF upload cap
 
     db_manager = DatabaseManager(settings.database_url)
     redis_store = redis_store_override or RedisStore(

@@ -1,48 +1,71 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
 {% from "components/status_badge.html" import status_badge %}
+{% from "components/ui_macros.html" import page_header, list_toolbar, empty_state, filter_empty_notice, slide_drawer %}
 {% block title %}Patients{% endblock %}
 {% block content %}
-<div class="mb-6">
-  <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Patient Registry &amp; Care Teams</h1>
-  <p class="text-sm text-slate-600 mt-1">Manage discharged patients, assign clinicians, open care timelines, or place an immediate voice check-in call.</p>
-</div>
+{% call page_header(
+  'Patient Registry',
+  'Manage discharged patients, assign clinical teams, inspect care timelines, and initiate voice check-ins.'
+) %}
+  {% if user.role in ('admin', 'doctor', 'nurse') %}
+  <button type="button" data-open-drawer="add-patient-drawer" class="dl-btn dl-btn-primary px-4 py-2.5 text-sm">
+    {{ icon('plus', 'w-4 h-4') }}
+    <span>Add Patient</span>
+  </button>
+  {% endif %}
+{% endcall %}
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-  <div class="lg:col-span-2 dl-card p-6">
-    <div class="flex items-center justify-between gap-2 mb-4">
-      <h2 class="text-base font-bold text-slate-900">Patients ({{ patients|length }})</h2>
-      <span class="text-xs text-slate-500">Ordered by most recently added</span>
-    </div>
-    {% if patients %}
+<div class="dl-card p-5 sm:p-6">
+  {% if patients %}
+    {{ list_toolbar(
+      'patients-table-body',
+      search_placeholder='Search by name, MRN, phone, diagnosis, or clinician...',
+      filters=[('all', 'All'), ('active', 'Active'), ('escalated', 'Escalated'), ('discharged', 'Discharged')],
+      count_label=(patients|length ~ ' records')
+    ) }}
+
     <div class="overflow-x-auto">
       <table class="w-full text-sm text-left">
         <thead class="text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
           <tr>
-            <th class="py-3 pr-3 font-semibold">Name</th>
-            <th class="py-3 pr-3 font-semibold">MRN</th>
-            <th class="py-3 pr-3 font-semibold">Phone</th>
-            <th class="py-3 pr-3 font-semibold">Care Team</th>
-            <th class="py-3 pr-3 font-semibold">Status</th>
+            <th class="py-3 pr-4 font-semibold">Patient</th>
+            <th class="py-3 pr-4 font-semibold">MRN</th>
+            <th class="py-3 pr-4 font-semibold">Phone</th>
+            <th class="py-3 pr-4 font-semibold">Primary Diagnosis</th>
+            <th class="py-3 pr-4 font-semibold">Care Team</th>
+            <th class="py-3 pr-4 font-semibold">Discharge Date</th>
+            <th class="py-3 pr-4 font-semibold">Status</th>
             <th class="py-3 font-semibold text-right">Actions</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-100">
+        <tbody id="patients-table-body" class="divide-y divide-slate-100">
           {% for p in patients %}
-          <tr class="hover:bg-slate-50/70 transition">
-            <td class="py-3 pr-3 font-semibold"><a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="text-teal-700 hover:underline">{{ p.full_name }}</a></td>
-            <td class="py-3 pr-3 text-slate-600 font-mono text-xs tabular-nums">{{ p.mrn }}</td>
-            <td class="py-3 pr-3 text-slate-600 font-mono text-xs tabular-nums">{{ p.phone }}</td>
-            <td class="py-3 pr-3 text-xs text-slate-600">
-              <div>Dr: {{ p.assigned_doctor.full_name if p.assigned_doctor else 'Unassigned' }}</div>
-              <div>RN: {{ p.assigned_nurse.full_name if p.assigned_nurse else 'Unassigned' }}</div>
+          {% set doc_name = p.assigned_doctor.full_name if p.assigned_doctor else 'Unassigned' %}
+          {% set nurse_name = p.assigned_nurse.full_name if p.assigned_nurse else 'Unassigned' %}
+          <tr
+            data-filter-item
+            data-status="{{ p.status|lower }}"
+            data-search-text="{{ p.full_name }} {{ p.mrn }} {{ p.phone }} {{ p.primary_diagnosis or '' }} {{ doc_name }} {{ nurse_name }}"
+            class="hover:bg-slate-50/80 transition"
+          >
+            <td class="py-3.5 pr-4 font-semibold">
+              <a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="text-teal-700 hover:underline">{{ p.full_name }}</a>
             </td>
-            <td class="py-3 pr-3">{{ status_badge(p.status) }}</td>
-            <td class="py-3 text-right">
-              <div class="inline-flex items-center gap-2 whitespace-nowrap">
-                <a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="text-xs font-semibold text-teal-700 hover:underline px-1.5 whitespace-nowrap">Open</a>
+            <td class="py-3.5 pr-4 text-slate-600 font-mono text-xs tabular-nums whitespace-nowrap">{{ p.mrn }}</td>
+            <td class="py-3.5 pr-4 text-slate-600 font-mono text-xs tabular-nums whitespace-nowrap">{{ p.phone }}</td>
+            <td class="py-3.5 pr-4 text-slate-600 max-w-xs truncate">{{ p.primary_diagnosis or '—' }}</td>
+            <td class="py-3.5 pr-4 text-xs text-slate-600 whitespace-nowrap">
+              <div><span class="text-slate-400">Dr:</span> {{ doc_name }}</div>
+              <div><span class="text-slate-400">RN:</span> {{ nurse_name }}</div>
+            </td>
+            <td class="py-3.5 pr-4 text-slate-600 text-xs tabular-nums whitespace-nowrap">{{ p.discharge_date|ist_date }}</td>
+            <td class="py-3.5 pr-4 whitespace-nowrap">{{ status_badge(p.status) }}</td>
+            <td class="py-3.5 text-right whitespace-nowrap">
+              <div class="inline-flex items-center justify-end gap-2">
+                <a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="dl-btn dl-btn-secondary px-3 py-1.5 text-xs">Open</a>
                 <form method="post" action="{{ url_for('patients.call_patient_now', patient_id=p.id) }}" data-wait-msg="Initiating outbound Indian-English voice check-in, please wait...">
-                  <button type="submit" class="dl-btn dl-btn-primary px-3 py-1.5 text-xs whitespace-nowrap">
+                  <button type="submit" class="dl-btn dl-btn-primary px-3 py-1.5 text-xs">
                     {{ icon('phone_call', 'w-3.5 h-3.5') }}
                     <span>Call Now</span>
                   </button>
@@ -54,59 +77,96 @@
         </tbody>
       </table>
     </div>
-    {% else %}
-    <div class="p-8 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">
-      No patients registered yet. Use the form on the right to enroll your first discharged patient.
-    </div>
-    {% endif %}
-  </div>
+    {{ filter_empty_notice('patients-table-body', 'No patients match your search or status filter.') }}
+  {% else %}
+    {{ empty_state(
+      'users',
+      'No patients registered yet',
+      'Enroll your first discharged patient to generate a care plan and schedule follow-up voice calls.',
+      cta_label='Add Patient',
+      cta_drawer='add-patient-drawer'
+    ) }}
+  {% endif %}
+</div>
 
-  <div class="dl-card p-6">
-    <div class="flex items-center gap-2.5 mb-4">
-      <span class="h-8 w-8 rounded-lg bg-teal-50 text-teal-700 inline-flex items-center justify-center">{{ icon('user', 'w-4 h-4') }}</span>
-      <h2 class="text-base font-bold text-slate-900">Register Patient &amp; Caregiver</h2>
+{% call slide_drawer(
+  'add-patient-drawer',
+  'Register Patient & Caregiver',
+  'Enroll a discharged patient and optionally add a primary family caregiver.',
+  icon_name='user'
+) %}
+  <form method="post" class="space-y-4 text-sm">
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">Patient Full Name *</label>
+      <input name="full_name" required placeholder="e.g. Kavitha Krishnan" class="dl-input" />
     </div>
-    <form method="post" class="space-y-3 text-sm">
-      <input name="full_name" required placeholder="Patient Full Name *" class="dl-input" />
-      <input name="mrn" placeholder="MRN (auto-generated if blank)" class="dl-input" />
-      <input name="phone" required placeholder="Patient Phone (+91...)*" class="dl-input" />
-      <input name="email" type="email" placeholder="Patient Email" class="dl-input" />
-      <input name="primary_diagnosis" placeholder="Primary Diagnosis" class="dl-input" />
-      <div class="grid grid-cols-2 gap-2.5">
-        <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">Discharge Date</label>
-          <input name="discharge_date" type="date" class="dl-input" />
-        </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-600 mb-1">Gender</label>
-          <select name="gender" class="dl-input">
-            <option value="">Select</option>
-            <option value="Female">Female</option>
-            <option value="Male">Male</option>
-            <option value="Other">Other</option>
-          </select>
-        </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">MRN</label>
+        <input name="mrn" placeholder="Auto-generated if blank" class="dl-input" />
       </div>
-      <select name="assigned_doctor_id" class="dl-input">
-        <option value="">Assign Doctor</option>
-        {% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}
-      </select>
-      <select name="assigned_nurse_id" class="dl-input">
-        <option value="">Assign Nurse</option>
-        {% for n in nurses %}<option value="{{ n.id }}">{{ n.full_name }}</option>{% endfor %}
-      </select>
-      <div class="pt-3 border-t border-slate-200 space-y-2.5">
-        <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Primary Caregiver (Optional)</div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number *</label>
+        <input name="phone" required placeholder="+91..." class="dl-input" />
+      </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+        <input name="email" type="email" placeholder="patient@example.com" class="dl-input" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
+        <select name="gender" class="dl-input">
+          <option value="">Select gender</option>
+          <option value="Female">Female</option>
+          <option value="Male">Male</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">Primary Diagnosis</label>
+      <input name="primary_diagnosis" placeholder="e.g. Post-operative Cardiac Recovery" class="dl-input" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">Discharge Date</label>
+      <input name="discharge_date" type="date" class="dl-input" />
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Assigned Doctor</label>
+        <select name="assigned_doctor_id" class="dl-input">
+          <option value="">Unassigned</option>
+          {% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Assigned Nurse</label>
+        <select name="assigned_nurse_id" class="dl-input">
+          <option value="">Unassigned</option>
+          {% for n in nurses %}<option value="{{ n.id }}">{{ n.full_name }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="pt-4 border-t border-slate-200 space-y-3">
+      <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Primary Caregiver (Optional)</div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <input name="caregiver_name" placeholder="Caregiver Name" class="dl-input" />
         <input name="caregiver_phone" placeholder="Caregiver Phone (+91...)" class="dl-input" />
-        <input name="caregiver_relationship" placeholder="Relationship (e.g. Spouse)" class="dl-input" />
-        <label class="flex items-center gap-2 text-xs text-slate-600 pt-1">
-          <input type="checkbox" name="prefer_caregiver_calls" value="1" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
-          <span>Call caregiver by default instead of patient</span>
-        </label>
       </div>
-      <button type="submit" class="dl-btn dl-btn-primary w-full py-2.5 text-sm">Register Patient</button>
-    </form>
-  </div>
-</div>
+      <input name="caregiver_relationship" placeholder="Relationship (e.g. Spouse)" class="dl-input" />
+      <label class="flex items-center gap-2 text-xs text-slate-600 pt-1 cursor-pointer">
+        <input type="checkbox" name="prefer_caregiver_calls" value="1" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
+        <span>Call caregiver by default instead of patient</span>
+      </label>
+    </div>
+
+    <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">
+      <button type="button" data-close-drawer class="dl-btn dl-btn-secondary px-4 py-2 text-sm">Cancel</button>
+      <button type="submit" class="dl-btn dl-btn-primary px-5 py-2 text-sm">Register Patient</button>
+    </div>
+  </form>
+{% endcall %}
 {% endblock %}

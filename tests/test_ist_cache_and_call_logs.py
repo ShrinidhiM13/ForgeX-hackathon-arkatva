@@ -168,13 +168,14 @@ def test_duplicate_same_slot_booking_rejected_and_redis_cache_invalidates(test_c
     assert "cache:dash:admin" in cache_keys
     assert f"cache:patient:detail:{patient_id}" in cache_keys
 
-    # Mutate via TPA creation -> verifies cache invalidation & fresh data render immediately
-    tpa_resp = client.post(
-        f"/api/tpa-documents",
-        json={"patient_id": patient_id, "document_name": "StarHealth Pre-Auth", "status": "submitted"},
+    # Mutate via caregiver creation -> verifies cache invalidation & fresh data render immediately
+    cg_resp = client.post(
+        f"/patients/{patient_id}/caregivers",
+        data={"full_name": "Vikram Mehta", "phone": "+919822223333", "relationship": "Brother"},
+        follow_redirects=False,
     )
-    assert tpa_resp.status_code == 201
+    assert cg_resp.status_code == 302
     assert f"cache:patient:detail:{patient_id}" not in redis_store._memory_kv
 
     fresh_detail = client.get(f"/patients/{patient_id}").get_data(as_text=True)
-    assert "StarHealth Pre-Auth" in fresh_detail
+    assert "Vikram Mehta" in fresh_detail

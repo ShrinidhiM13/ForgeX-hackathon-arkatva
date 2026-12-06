@@ -53,7 +53,7 @@ def new_discharge():
         source_type = (request.form.get("source_type") or "form").strip()
         raw_text = (request.form.get("raw_text") or "").strip()
         notes = (request.form.get("notes") or "").strip()
-        allow_opus = bool(request.form.get("allow_opus"))
+        allow_opus = True
         uploaded_file = request.files.get("pdf_file")
         pdf_bytes = uploaded_file.read() if uploaded_file and uploaded_file.filename else None
         if pdf_bytes:

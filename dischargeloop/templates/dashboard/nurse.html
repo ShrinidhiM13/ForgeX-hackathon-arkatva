@@ -1,28 +1,27 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import icon %}
 {% from "components/status_badge.html" import status_badge %}
+{% from "components/ui_macros.html" import page_header, list_toolbar, empty_state, filter_empty_notice, slide_drawer %}
 {% block title %}Nurse Follow-Up Dashboard{% endblock %}
 {% block content %}
-<div class="flex flex-wrap items-center justify-between gap-4 mb-7">
-  <div>
-    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Nurse Follow-Up &amp; Escalation Dashboard</h1>
-    <p class="text-sm text-slate-600 mt-1">Urgent escalations surface first, followed by missed tasks, retry logs, and patient voice transcripts.</p>
-  </div>
-  <div class="flex items-center gap-2.5">
-    <a href="{{ url_for('nurse.escalations_index') }}" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">
-      {{ icon('bell', 'w-4 h-4') }}
-      <span>All Escalations</span>
-    </a>
-    <a href="{{ url_for('patients.calls_index') }}" class="dl-btn dl-btn-primary px-4 py-2 text-sm">
-      {{ icon('phone_call', 'w-4 h-4') }}
-      <span>Voice Call Logs</span>
-    </a>
-  </div>
-</div>
+{% call page_header(
+  'Nurse Follow-Up & Escalation Dashboard',
+  'Prioritize urgent escalations, track missed tasks, review voice transcripts, and check assigned patients.'
+) %}
+  <a href="{{ url_for('nurse.escalations_index') }}" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">
+    {{ icon('bell', 'w-4 h-4') }}
+    <span>All Escalations</span>
+  </a>
+  <a href="{{ url_for('patients.calls_index') }}" class="dl-btn dl-btn-primary px-4 py-2.5 text-sm">
+    {{ icon('phone_call', 'w-4 h-4') }}
+    <span>Voice Call Logs</span>
+  </a>
+{% endcall %}
 
 <!-- Urgent Triage Summary Cards -->
 {% set open_esc_count = escalations|selectattr('status', 'ne', 'resolved')|list|length %}
-<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-7">
+{% set combined_tasks = missed_tasks + upcoming_tasks %}
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
   <div class="dl-card p-4 sm:p-5 {% if open_esc_count %}border-rose-200{% endif %}">
     <div class="flex items-center justify-between">
       <div class="text-xs font-semibold uppercase tracking-wider {% if open_esc_count %}text-rose-700{% else %}text-slate-500{% endif %}">Open Escalations</div>
@@ -53,161 +52,265 @@
   </div>
 </div>
 
-<!-- 1. Highest Priority: AI Nurse Escalation Queue -->
-<div class="dl-card p-6 mb-7">
-  <div class="flex items-center justify-between gap-2 mb-4">
-    <div class="flex items-center gap-2.5">
-      <span class="h-8 w-8 rounded-lg bg-rose-50 text-rose-700 inline-flex items-center justify-center">{{ icon('bell', 'w-4 h-4') }}</span>
-      <h2 class="text-base font-bold text-slate-900">AI Nurse Escalation Queue</h2>
-    </div>
-    <span class="text-xs text-slate-500">Urgent &amp; open items ordered first</span>
+<!-- Tabbed Clinical Triage Workspace -->
+<div data-tabs-root class="dl-card overflow-hidden">
+  <div role="tablist" aria-label="Nurse triage sections" class="border-b border-slate-200 px-4 sm:px-6 flex items-center gap-1 overflow-x-auto bg-slate-50/50">
+    {% for tab_id, tab_label, tab_count in [
+      ('escalations', 'Escalation Queue', escalations|length),
+      ('tasks', 'Follow-Up Tasks', combined_tasks|length),
+      ('calls', 'Transcripts & Retries', (recent_transcripts|length + failed_calls|length)),
+      ('patients', 'Assigned Patients', patients|length)
+    ] %}
+    <button
+      type="button"
+      role="tab"
+      data-tab-target="{{ tab_id }}"
+      aria-selected="{{ 'true' if loop.first else 'false' }}"
+      class="px-3.5 py-3.5 border-b-2 text-sm whitespace-nowrap inline-flex items-center gap-2 transition cursor-pointer {% if loop.first %}border-teal-600 text-teal-700 font-semibold{% else %}border-transparent text-slate-600 hover:text-slate-900{% endif %}"
+    >
+      <span>{{ tab_label }}</span>
+      <span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-700 font-semibold tabular-nums">{{ tab_count }}</span>
+    </button>
+    {% endfor %}
   </div>
-  {% if escalations %}
-    <div class="space-y-4">
-      {% for esc in escalations %}
-      <div class="p-4 sm:p-5 rounded-xl border {% if esc.status == 'resolved' %}border-slate-200 bg-slate-50{% else %}border-rose-200 bg-rose-50/40{% endif %}">
-        <div class="flex flex-wrap items-start justify-between gap-4">
-          <div class="space-y-2 flex-1 min-w-[260px]">
-            <div class="flex flex-wrap items-center gap-2">
-              <a href="{{ url_for('patients.patient_detail', patient_id=esc.patient_id) }}" class="font-bold text-slate-900 hover:text-teal-700 hover:underline">{{ esc.patient.full_name }}</a>
-              {{ status_badge(esc.priority) }}
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700">{{ esc.trigger_type.replace('_', ' ')|title }}</span>
-              {{ status_badge(esc.status) }}
+
+  <div class="p-5 sm:p-6">
+    <!-- TAB 1: Escalation Queue -->
+    <section role="tabpanel" data-tab-panel="escalations">
+      {% if escalations %}
+        {{ list_toolbar(
+          'nurse-escalations-list',
+          search_placeholder='Search escalations by patient, trigger, or summary...',
+          filters=[('all', 'All'), ('open', 'Open'), ('in_progress', 'In Progress'), ('resolved', 'Resolved')],
+          count_label=(escalations|length ~ ' records')
+        ) }}
+
+        <div id="nurse-escalations-list" class="space-y-4">
+          {% for esc in escalations %}
+          <div
+            data-filter-item
+            data-status="{{ esc.status|lower }}"
+            data-search-text="{{ esc.patient.full_name }} {{ esc.priority }} {{ esc.trigger_type.replace('_', ' ') }} {{ esc.ai_summary }} {{ esc.pending_action }}"
+            class="p-4 sm:p-5 rounded-xl border {% if esc.status == 'resolved' %}border-slate-200 bg-slate-50{% else %}border-rose-200 bg-rose-50/40{% endif %}"
+          >
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div class="space-y-2 flex-1 min-w-[260px]">
+                <div class="flex flex-wrap items-center gap-2">
+                  <a href="{{ url_for('patients.patient_detail', patient_id=esc.patient_id) }}" class="font-bold text-slate-900 hover:text-teal-700 hover:underline">{{ esc.patient.full_name }}</a>
+                  {{ status_badge(esc.priority) }}
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-white border border-slate-200 text-slate-700">{{ esc.trigger_type.replace('_', ' ')|title }}</span>
+                  {{ status_badge(esc.status) }}
+                </div>
+                <p class="text-sm text-slate-800 leading-relaxed"><strong>Clinical Summary:</strong> {{ esc.ai_summary }}</p>
+                <p class="text-xs text-slate-600"><strong>Recommended Next Step:</strong> {{ esc.pending_action }}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <a href="{{ url_for('patients.patient_detail', patient_id=esc.patient_id) }}" class="dl-btn dl-btn-secondary px-3 py-1.5 text-xs">Profile</a>
+                {% if esc.status != 'resolved' %}
+                <button
+                  type="button"
+                  data-open-drawer="nurse-escalation-drawer"
+                  data-form-action="{{ url_for('nurse.update_escalation_view', escalation_id=esc.id) }}"
+                  data-context-label="{{ esc.patient.full_name }} · {{ esc.trigger_type.replace('_', ' ')|title }}"
+                  data-select-nurse="{{ esc.assigned_nurse_id or '' }}"
+                  data-resolution-notes="{{ esc.resolution_notes or '' }}"
+                  class="dl-btn dl-btn-primary px-3.5 py-1.5 text-xs"
+                >
+                  Triage / Resolve
+                </button>
+                {% endif %}
+              </div>
             </div>
-            <p class="text-sm text-slate-800 leading-relaxed"><strong>AI Clinical Summary:</strong> {{ esc.ai_summary }}</p>
-            <p class="text-xs text-slate-600"><strong>Recommended Next Step:</strong> {{ esc.pending_action }}</p>
           </div>
-          {% if esc.status != 'resolved' %}
-          <form method="post" action="{{ url_for('nurse.update_escalation_view', escalation_id=esc.id) }}" class="flex flex-wrap items-center gap-2 text-xs">
-            <select name="assigned_nurse_id" class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white">
-              <option value="">Assign Nurse</option>
-              {% for n in nurses %}
-              <option value="{{ n.id }}" {% if esc.assigned_nurse_id == n.id %}selected{% endif %}>{{ n.full_name }}</option>
+          {% endfor %}
+        </div>
+        {{ filter_empty_notice('nurse-escalations-list', 'No escalations match your search or status filter.') }}
+      {% else %}
+        {{ empty_state(
+          'check_circle',
+          'No nurse escalations queued',
+          'All monitored patients are currently stable with zero unresolved escalation alerts.'
+        ) }}
+      {% endif %}
+    </section>
+
+    <!-- TAB 2: Follow-Up Tasks -->
+    <section role="tabpanel" data-tab-panel="tasks" class="hidden">
+      {% if combined_tasks %}
+        {{ list_toolbar(
+          'nurse-tasks-body',
+          search_placeholder='Search by patient name, task title, or category...',
+          filters=[('all', 'All'), ('missed', 'Missed'), ('upcoming', 'Upcoming'), ('scheduled', 'Scheduled'), ('confirmed', 'Confirmed')],
+          count_label=(combined_tasks[:25]|length ~ ' records')
+        ) }}
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="py-3 pr-4 font-semibold">Patient</th>
+                <th class="py-3 pr-4 font-semibold">Task</th>
+                <th class="py-3 pr-4 font-semibold">Type</th>
+                <th class="py-3 pr-4 font-semibold">Due (IST)</th>
+                <th class="py-3 pr-4 font-semibold">Status</th>
+                <th class="py-3 font-semibold text-right">Update</th>
+              </tr>
+            </thead>
+            <tbody id="nurse-tasks-body" class="divide-y divide-slate-100">
+              {% for t in combined_tasks[:25] %}
+              <tr
+                data-filter-item
+                data-status="{{ t.status|lower }}"
+                data-search-text="{{ t.patient.full_name }} {{ t.title }} {{ t.task_type.replace('_', ' ') }}"
+                class="hover:bg-slate-50/80 transition"
+              >
+                <td class="py-3 pr-4 font-semibold"><a href="{{ url_for('patients.patient_detail', patient_id=t.patient.id) }}" class="text-teal-700 hover:underline">{{ t.patient.full_name }}</a></td>
+                <td class="py-3 pr-4 text-slate-900">{{ t.title }}</td>
+                <td class="py-3 pr-4 text-xs uppercase font-medium text-slate-600">{{ t.task_type.replace('_', ' ') }}</td>
+                <td class="py-3 pr-4 text-xs text-slate-600 tabular-nums whitespace-nowrap">{{ t.due_at|ist }}</td>
+                <td class="py-3 pr-4 whitespace-nowrap">{{ status_badge(t.status) }}</td>
+                <td class="py-3 text-right whitespace-nowrap">
+                  <form method="post" action="{{ url_for('nurse.update_task_status', task_id=t.id) }}" class="inline-flex gap-1.5">
+                    <button type="submit" name="status" value="completed" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Done</button>
+                    <button type="submit" name="status" value="missed" class="px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold transition">Missed</button>
+                  </form>
+                </td>
+              </tr>
               {% endfor %}
-            </select>
-            <input name="resolution_notes" placeholder="Resolution notes..." class="rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white" />
-            <button name="status" value="in_progress" class="dl-btn dl-btn-secondary px-3 py-1.5 text-xs">In Progress</button>
-            <button name="status" value="resolved" class="dl-btn dl-btn-primary px-3 py-1.5 text-xs">Resolve</button>
-          </form>
-          {% endif %}
+            </tbody>
+          </table>
         </div>
-      </div>
-      {% endfor %}
-    </div>
-  {% else %}
-    <div class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">
-      No nurse escalations queued. All monitored patients are stable.
-    </div>
-  {% endif %}
-</div>
+        {{ filter_empty_notice('nurse-tasks-body', 'No follow-up tasks match your search or status filter.') }}
+      {% else %}
+        {{ empty_state(
+          'clipboard_check',
+          'No active follow-up tasks',
+          'Tasks appear automatically once a physician approves a discharge care plan.'
+        ) }}
+      {% endif %}
+    </section>
 
-<!-- 2. Tasks & Call Transcripts -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-7">
-  <div class="dl-card p-6">
-    <div class="flex items-center gap-2.5 mb-4">
-      <span class="h-8 w-8 rounded-lg bg-amber-50 text-amber-700 inline-flex items-center justify-center">{{ icon('clipboard_check', 'w-4 h-4') }}</span>
-      <h2 class="text-base font-bold text-slate-900">Care-Plan Follow-Up Tasks</h2>
-    </div>
-    {% set combined_tasks = missed_tasks + upcoming_tasks %}
-    {% if combined_tasks %}
-      <div class="divide-y divide-slate-100 text-sm">
-        {% for t in combined_tasks[:15] %}
-        <div class="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-          <div>
-            <div class="font-semibold text-slate-900">{{ t.patient.full_name }} · {{ t.title }}</div>
-            <div class="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-2 tabular-nums">
-              <span>{{ t.task_type.replace('_', ' ')|title }}</span>
-              <span>· Due {{ t.due_at|ist }}</span>
-              {{ status_badge(t.status) }}
-            </div>
-          </div>
-          <form method="post" action="{{ url_for('nurse.update_task_status', task_id=t.id) }}" class="flex gap-1.5 shrink-0">
-            <button name="status" value="completed" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Done</button>
-            <button name="status" value="missed" class="px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold transition">Missed</button>
-          </form>
-        </div>
-        {% endfor %}
-      </div>
-    {% else %}
-      <div class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">No active follow-up tasks.</div>
-    {% endif %}
-  </div>
-
-  <div class="dl-card p-6">
-    <div class="flex items-center justify-between gap-2 mb-4">
-      <div class="flex items-center gap-2.5">
-        <span class="h-8 w-8 rounded-lg bg-teal-50 text-teal-700 inline-flex items-center justify-center">{{ icon('phone_call', 'w-4 h-4') }}</span>
-        <h2 class="text-base font-bold text-slate-900">Recent Transcripts &amp; Failed Calls</h2>
-      </div>
-      <a href="{{ url_for('patients.calls_index') }}" class="text-xs font-semibold text-teal-700 hover:underline">View all &rarr;</a>
-    </div>
-    {% if recent_transcripts or failed_calls %}
-      <div class="space-y-3 text-sm">
-        {% for c in failed_calls[:5] %}
-        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
-          <div class="flex items-center justify-between gap-2">
+    <!-- TAB 3: Recent Transcripts & Failed Calls -->
+    <section role="tabpanel" data-tab-panel="calls" class="hidden space-y-4">
+      {% if recent_transcripts or failed_calls %}
+        {% for c in failed_calls[:6] %}
+        <div class="p-4 rounded-xl bg-amber-50 border border-amber-200">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-semibold text-xs text-amber-900">Retry Pending · {{ c.patient.full_name }} ({{ c.attempt_count }}/{{ c.max_retries }})</span>
             {{ status_badge(c.status) }}
           </div>
           <div class="text-xs text-amber-800 mt-1">Purpose: {{ c.call_purpose.replace('_', ' ')|title }}</div>
         </div>
         {% endfor %}
-        {% for c in recent_transcripts[:5] %}
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-          <div class="flex items-center justify-between gap-2 mb-1.5">
+        {% for c in recent_transcripts[:6] %}
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="flex items-center justify-between gap-2 mb-2">
             <a href="{{ url_for('patients.patient_detail', patient_id=c.patient_id) }}" class="font-semibold text-xs text-teal-700 hover:underline">{{ c.patient.full_name }} · Outcome: {{ c.outcome or 'pending' }}</a>
             <span class="text-[11px] text-slate-500 tabular-nums">{{ c.completed_at|ist_short }}</span>
           </div>
-          <pre class="dl-scroll text-[11px] font-mono text-slate-700 whitespace-pre-wrap max-h-36 overflow-y-auto bg-white border border-slate-200 rounded-lg p-2.5">{{ c.transcript }}</pre>
+          <pre class="dl-scroll text-[11px] font-mono text-slate-700 whitespace-pre-wrap max-h-40 overflow-y-auto bg-white border border-slate-200 rounded-lg p-3">{{ c.transcript }}</pre>
         </div>
         {% endfor %}
-      </div>
-    {% else %}
-      <div class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">No call transcripts or retries recorded yet.</div>
-    {% endif %}
+      {% else %}
+        {{ empty_state(
+          'phone_call',
+          'No call transcripts or failures yet',
+          'Completed check-in transcripts and unanswered retry notices will appear here.',
+          cta_label='View Voice Calls',
+          cta_href=url_for('patients.calls_index')
+        ) }}
+      {% endif %}
+    </section>
+
+    <!-- TAB 4: Assigned Patients -->
+    <section role="tabpanel" data-tab-panel="patients" class="hidden">
+      {% if patients %}
+        {{ list_toolbar(
+          'nurse-patients-body',
+          search_placeholder='Search assigned patients by name, MRN, or phone...',
+          filters=[('all', 'All'), ('active', 'Active'), ('escalated', 'Escalated')],
+          count_label=(patients|length ~ ' records')
+        ) }}
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="py-3 pr-4 font-semibold">Patient</th>
+                <th class="py-3 pr-4 font-semibold">MRN</th>
+                <th class="py-3 pr-4 font-semibold">Phone</th>
+                <th class="py-3 pr-4 font-semibold">Status</th>
+                <th class="py-3 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="nurse-patients-body" class="divide-y divide-slate-100">
+              {% for p in patients %}
+              <tr
+                data-filter-item
+                data-status="{{ p.status|lower }}"
+                data-search-text="{{ p.full_name }} {{ p.mrn }} {{ p.phone }}"
+                class="hover:bg-slate-50/80 transition"
+              >
+                <td class="py-3.5 pr-4 font-semibold"><a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="text-teal-700 hover:underline">{{ p.full_name }}</a></td>
+                <td class="py-3.5 pr-4 text-slate-600 font-mono text-xs tabular-nums whitespace-nowrap">{{ p.mrn }}</td>
+                <td class="py-3.5 pr-4 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">{{ p.phone }}</td>
+                <td class="py-3.5 pr-4 whitespace-nowrap">{{ status_badge(p.status) }}</td>
+                <td class="py-3.5 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center gap-2">
+                    <form method="post" action="{{ url_for('patients.call_patient_now', patient_id=p.id) }}" data-wait-msg="Validating rules and initiating HeyKoala voice call, please wait...">
+                      <button type="submit" class="dl-btn dl-btn-primary px-3 py-1.5 text-xs">
+                        {{ icon('phone_call', 'w-3.5 h-3.5') }}
+                        <span>Call Now</span>
+                      </button>
+                    </form>
+                    <a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="dl-btn dl-btn-secondary px-2.5 py-1.5 text-xs">Timeline</a>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {{ filter_empty_notice('nurse-patients-body', 'No assigned patients match your search or status filter.') }}
+      {% else %}
+        {{ empty_state(
+          'users',
+          'No assigned patients yet',
+          'Patients assigned to your nursing queue will appear here.',
+          cta_label='View Patient Registry',
+          cta_href=url_for('patients.list_patients')
+        ) }}
+      {% endif %}
+    </section>
   </div>
 </div>
 
-<!-- 3. Assigned Patients Reference -->
-<div class="dl-card p-6">
-  <h2 class="text-base font-bold text-slate-900 mb-4">Assigned Patients ({{ patients|length }})</h2>
-  {% if patients %}
-  <div class="overflow-x-auto">
-    <table class="w-full text-sm text-left">
-      <thead class="text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200">
-        <tr>
-          <th class="py-3 pr-4 font-semibold">Patient</th>
-          <th class="py-3 pr-4 font-semibold">MRN</th>
-          <th class="py-3 pr-4 font-semibold">Phone</th>
-          <th class="py-3 pr-4 font-semibold">Status</th>
-          <th class="py-3 font-semibold text-right">Actions</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        {% for p in patients %}
-        <tr class="hover:bg-slate-50/70 transition">
-          <td class="py-3 pr-4 font-semibold"><a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="text-teal-700 hover:underline">{{ p.full_name }}</a></td>
-          <td class="py-3 pr-4 text-slate-600 font-mono text-xs tabular-nums">{{ p.mrn }}</td>
-          <td class="py-3 pr-4 font-mono text-xs text-slate-600 tabular-nums">{{ p.phone }}</td>
-          <td class="py-3 pr-4">{{ status_badge(p.status) }}</td>
-          <td class="py-3 text-right">
-            <div class="inline-flex items-center gap-2 whitespace-nowrap">
-              <form method="post" action="{{ url_for('patients.call_patient_now', patient_id=p.id) }}" data-wait-msg="Validating rules and initiating HeyKoala voice call, please wait...">
-                <button type="submit" class="dl-btn dl-btn-primary px-3 py-1.5 text-xs whitespace-nowrap">
-                  {{ icon('phone_call', 'w-3.5 h-3.5') }}
-                  <span>Call Now</span>
-                </button>
-              </form>
-              <a href="{{ url_for('patients.patient_detail', patient_id=p.id) }}" class="text-xs font-semibold text-teal-700 hover:underline px-1.5 whitespace-nowrap">Timeline</a>
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <div class="p-6 rounded-xl bg-slate-50 border border-slate-200 text-center text-sm text-slate-500">No assigned patients yet.</div>
-  {% endif %}
-</div>
+<!-- Slide-Over Drawer: Triage / Resolve Escalation -->
+{% call slide_drawer(
+  'nurse-escalation-drawer',
+  'Triage & Resolve Escalation',
+  'Assign a follow-up nurse, document clinical notes, or resolve this alert.',
+  icon_name='bell',
+  width_cls='max-w-md'
+) %}
+  <div data-dynamic-context class="mb-4 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800"></div>
+  <form method="post" action="" data-dynamic-form data-wait-msg="Updating nurse escalation status, please wait..." class="space-y-4 text-sm">
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">Assign Nurse</label>
+      <select name="assigned_nurse_id" class="dl-input">
+        <option value="">Unassigned</option>
+        {% for n in nurses %}<option value="{{ n.id }}">{{ n.full_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">Resolution / Follow-Up Notes</label>
+      <textarea name="resolution_notes" rows="3" placeholder="Document patient call outcome, guidance provided, or follow-up plan..." class="dl-input py-2"></textarea>
+    </div>
+    <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2">
+      <button type="button" data-close-drawer class="dl-btn dl-btn-secondary px-4 py-2 text-sm">Cancel</button>
+      <button type="submit" name="status" value="in_progress" class="dl-btn dl-btn-secondary px-4 py-2 text-sm">In Progress</button>
+      <button type="submit" name="status" value="resolved" class="dl-btn dl-btn-primary px-4 py-2 text-sm">Resolve</button>
+    </div>
+  </form>
+{% endcall %}
 {% endblock %}
