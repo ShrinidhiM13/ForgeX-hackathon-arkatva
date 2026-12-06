@@ -198,6 +198,94 @@ class HeyKoalaClient:
         resp.raise_for_status()
         return resp.json()
 
+    @staticmethod
+    def format_inbound_phone(phone_number: str, provider: str = "plivo") -> str:
+        """Format phone per HeyKoala docs: include '+' for Plivo/Twilio/Telnyx, omit '+' for Piopiy."""
+        cleaned = re.sub(r"[^\d+]", "", (phone_number or "").strip())
+        digits = cleaned.lstrip("+")
+        if not digits:
+            raise ValueError("Inbound phone number is required.")
+        if (provider or "plivo").lower().startswith("piopiy"):
+            return digits
+        return f"+{digits}"
+
+    def configure_inbound(
+        self,
+        *,
+        phone_number: str,
+        webhook_url: str,
+        provider: str = "plivo",
+        noise_cancellation: bool = True,
+        noise_cancellation_provider: str | None = "krisp",
+        recording_disclosure: bool = False,
+    ) -> dict[str, Any]:
+        """Register an inbound phone number and dispatch rule via POST /inbound/configure."""
+        payload: dict[str, Any] = {
+            "phone_number": self.format_inbound_phone(phone_number, provider),
+            "webhook_url": webhook_url,
+            "provider": provider,
+            "noise_cancellation": noise_cancellation,
+            "recording_disclosure": recording_disclosure,
+        }
+        if noise_cancellation and noise_cancellation_provider:
+            payload["noise_cancellation_provider"] = noise_cancellation_provider
+        resp = self.http.post(
+            f"{self.settings.heykoala_base_url}/inbound/configure",
+            headers=self._headers(),
+            json=payload,
+            timeout=15,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+    def update_inbound(
+        self,
+        *,
+        sip_trunk_id: str,
+        dispatch_rule_id: str,
+        phone_number: str | None = None,
+        webhook_url: str | None = None,
+        provider: str | None = None,
+        noise_cancellation: bool | None = None,
+        noise_cancellation_provider: str | None = None,
+        recording_disclosure: bool | None = None,
+    ) -> dict[str, Any]:
+        """Update an existing inbound trunk & dispatch rule via PUT /inbound/update."""
+        payload: dict[str, Any] = {
+            "sip_trunk_id": sip_trunk_id,
+            "dispatch_rule_id": dispatch_rule_id,
+        }
+        if phone_number:
+            payload["phone_number"] = self.format_inbound_phone(phone_number, provider or "plivo")
+        if webhook_url is not None:
+            payload["webhook_url"] = webhook_url
+        if provider is not None:
+            payload["provider"] = provider
+        if noise_cancellation is not None:
+            payload["noise_cancellation"] = noise_cancellation
+        if noise_cancellation and noise_cancellation_provider:
+            payload["noise_cancellation_provider"] = noise_cancellation_provider
+        if recording_disclosure is not None:
+            payload["recording_disclosure"] = recording_disclosure
+        resp = self.http.put(
+            f"{self.settings.heykoala_base_url}/inbound/update",
+            headers=self._headers(),
+            json=payload,
+            timeout=15,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+    def delete_inbound(self, *, sip_trunk_id: str, dispatch_rule_id: str) -> dict[str, Any]:
+        """Delete an inbound trunk & dispatch rule via DELETE /inbound/{sip_trunk_id}/{dispatch_rule_id}."""
+        resp = self.http.delete(
+            f"{self.settings.heykoala_base_url}/inbound/{quote(sip_trunk_id, safe='')}/{quote(dispatch_rule_id, safe='')}",
+            headers={"X-API-Key": self.settings.heykoala_api_key},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
 
 def format_call_transcript(raw_text: str) -> str:
     """Normalize HeyKoala transcript into clean User/Agent dialogue with IST timestamps."""

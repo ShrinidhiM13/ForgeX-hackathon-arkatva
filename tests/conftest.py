@@ -20,6 +20,8 @@ class FakeHeyKoalaClient:
     def __init__(self, should_succeed: bool = True) -> None:
         self.should_succeed = should_succeed
         self.calls: list[dict[str, Any]] = []
+        self.inbound_configs: list[dict[str, Any]] = []
+        self.inbound_deletes: list[tuple[str, str]] = []
 
     def make_phone_call(
         self,
@@ -75,6 +77,60 @@ class FakeHeyKoalaClient:
 
     def get_recordings(self, room_name: str) -> dict[str, Any]:
         return {"room_name": room_name, "recording_url": f"https://example.test/rec/{room_name}.mp3"}
+
+    def configure_inbound(
+        self,
+        *,
+        phone_number: str,
+        webhook_url: str,
+        provider: str = "plivo",
+        noise_cancellation: bool = True,
+        noise_cancellation_provider: str | None = "krisp",
+        recording_disclosure: bool = False,
+    ) -> dict[str, Any]:
+        from dischargeloop.services.heykoala_service import HeyKoalaClient
+
+        formatted = HeyKoalaClient.format_inbound_phone(phone_number, provider)
+        entry = {
+            "action": "configure",
+            "phone_number": formatted,
+            "webhook_url": webhook_url,
+            "provider": provider,
+            "noise_cancellation": noise_cancellation,
+            "sip_trunk_id": f"ST_inb_{len(self.inbound_configs) + 1}",
+            "dispatch_rule_id": f"DR_inb_{len(self.inbound_configs) + 1}",
+            "message": "Configured inbound trunk",
+        }
+        self.inbound_configs.append(entry)
+        return entry
+
+    def update_inbound(
+        self,
+        *,
+        sip_trunk_id: str,
+        dispatch_rule_id: str,
+        phone_number: str | None = None,
+        webhook_url: str | None = None,
+        provider: str | None = None,
+        noise_cancellation: bool | None = None,
+        noise_cancellation_provider: str | None = None,
+        recording_disclosure: bool | None = None,
+    ) -> dict[str, Any]:
+        entry = {
+            "action": "update",
+            "sip_trunk_id": sip_trunk_id,
+            "dispatch_rule_id": f"{dispatch_rule_id}_v2",
+            "phone_number": phone_number,
+            "webhook_url": webhook_url,
+            "provider": provider,
+            "message": "Updated inbound rule",
+        }
+        self.inbound_configs.append(entry)
+        return entry
+
+    def delete_inbound(self, *, sip_trunk_id: str, dispatch_rule_id: str) -> dict[str, Any]:
+        self.inbound_deletes.append((sip_trunk_id, dispatch_rule_id))
+        return {"message": "Deleted inbound config"}
 
 
 def make_mock_llm_handler(log_calls: list[dict[str, Any]] | None = None):

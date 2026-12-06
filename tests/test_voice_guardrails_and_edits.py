@@ -253,3 +253,90 @@ def test_no_medication_extraction_and_pre_approval_care_plan_plus_call_editing(t
     detail_html = client.get(f"/patients/{patient_id}").get_data(as_text=True)
     assert "Scheduled: 09 Dec 2026, 06:15 PM IST" in detail_html
     assert "edit-call-drawer" in detail_html
+
+
+def test_inbound_sip_uri_does_not_hijack_outbound_and_admin_configures_inbound(test_context):
+    client = test_context["client"]
+    db = test_context["db"]
+    koala = test_context["koala"]
+
+    with db.session_scope() as s:
+        patient = s.scalars(select(Patient)).first()
+        # Create BOTH a stale in_progress outbound call AND a future scheduled outbound call
+        stale = VoiceCall(
+            patient_id=patient.id,
+            recipient_type="patient",
+            to_number=patient.phone,
+            from_number="+918031087499",
+            sip_trunk_id="ST_test",
+            call_purpose="follow_up",
+            language="en",
+            scheduled_for=utcnow(),
+            status="in_progress",
+            room_name="outbound-old-room-123",
+        )
+        future = VoiceCall(
+            patient_id=patient.id,
+            recipient_type="patient",
+            to_number=patient.phone,
+            from_number="+918031087499",
+            sip_trunk_id="ST_test",
+            call_purpose="appointment_reminder",
+            language="en",
+            scheduled_for=utcnow(),
+            status="scheduled",
+        )
+        s.add_all([stale, future])
+        s.flush()
+        stale_id, future_id, pid = stale.id, future.id, patient.id
+
+    # Inbound SIP call with SIP URI & non-inbound room prefix must NOT match stale or future outbound calls
+    cfg_resp = client.post(
+        "/webhooks/heykoala/config",
+        json={
+            "room_name": "call-_+919876543210_sip_abc",
+            "phone_number": "sip:919876543210@10.20.30.40:5060",
+            "metadata": {},
+        },
+    )
+    assert cfg_resp.status_code == 200
+    cfg = cfg_resp.get_json()
+    assert cfg["allow"] is True
+    assert cfg["metadata"]["direction"] == "inbound"
+    assert cfg["metadata"]["patient_id"] == pid
+    assert cfg["metadata"]["voice_call_id"] not in {stale_id, future_id}
+
+    # Admin configures -> updates -> deletes HeyKoala inbound SIP trunk
+    client.post("/login", data={"email": "admin@test.local", "password": "pass123"})
+    c1 = client.post(
+        "/admin/inbound/configure",
+        data={
+            "phone_number": "+918031087499",
+            "provider": "piopiy-unlimited",
+            "webhook_url": "https://dischargeloop.vercel.app/webhooks/heykoala/config",
+            "noise_cancellation": "1",
+        },
+        follow_redirects=False,
+    )
+    assert c1.status_code == 302
+    assert koala.inbound_configs[-1]["action"] == "configure"
+    # Piopiy must omit leading '+'
+    assert koala.inbound_configs[-1]["phone_number"] == "918031087499"
+
+    c2 = client.post(
+        "/admin/inbound/configure",
+        data={
+            "phone_number": "+918031087499",
+            "provider": "plivo",
+            "webhook_url": "https://dischargeloop.vercel.app/webhooks/heykoala/config",
+            "noise_cancellation": "1",
+        },
+        follow_redirects=False,
+    )
+    assert c2.status_code == 302
+    assert koala.inbound_configs[-1]["action"] == "update"
+
+    c3 = client.post("/admin/inbound/delete", data={}, follow_redirects=False)
+    assert c3.status_code == 302
+    assert len(koala.inbound_deletes) == 1
+

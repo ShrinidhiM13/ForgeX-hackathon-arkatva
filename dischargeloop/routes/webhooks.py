@@ -37,28 +37,70 @@ webhooks_bp = Blueprint("webhooks", __name__, url_prefix="/webhooks/heykoala")
 
 
 def _normalize_digits(phone: str | None) -> str:
-    return "".join(ch for ch in (phone or "") if ch.isdigit())
+    raw = (phone or "").strip()
+    if not raw:
+        return ""
+    if raw.lower().startswith("sip:"):
+        raw = raw[4:]
+    if "@" in raw:
+        raw = raw.split("@", 1)[0]
+    return "".join(ch for ch in raw if ch.isdigit())
 
 
-def _find_patient_by_caller_phone(db, phone: str | None) -> tuple[Patient | None, str]:
-    digits = _normalize_digits(phone)
-    if len(digits) < 7:
+def _extract_caller_candidates(payload: dict[str, Any]) -> list[str]:
+    """Collect candidate caller phone strings/digits across HeyKoala SIP/room/metadata fields."""
+    candidates: list[str] = []
+    meta = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
+    for source in (payload, meta):
+        for key in ("phone_number", "caller_number", "from_number", "from", "to_number", "participant_identity"):
+            val = source.get(key)
+            if isinstance(val, str) and val.strip():
+                candidates.append(val.strip())
+    room_name = str(payload.get("room_name") or "").strip()
+    if room_name:
+        import re as _re
+
+        for run in _re.findall(r"\+?\d{10,14}", room_name):
+            candidates.append(run)
+    return candidates
+
+
+def _is_explicit_inbound_request(payload: dict[str, Any]) -> bool:
+    meta = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
+    if str(payload.get("direction") or meta.get("direction") or "").lower() == "inbound":
+        return True
+    room_name = str(payload.get("room_name") or "").lower()
+    return "inbound" in room_name or room_name.startswith("inb-")
+
+
+def _find_patient_by_caller_phone(db, candidates: str | list[str] | None) -> tuple[Patient | None, str]:
+    raw_list = [candidates] if isinstance(candidates, str) else list(candidates or [])
+    parsed = [(c, _normalize_digits(c)) for c in raw_list if c]
+    valid = [(c, d) for c, d in parsed if len(d) >= 7]
+    if not valid:
         return None, "patient"
-    tail = digits[-10:]
-    for p in db.scalars(
-        select(Patient)
-        .where(Patient.status.notin_(["discharged", "cured", "completed"]))
-        .order_by(Patient.id.desc())
-    ).all():
-        p_digits = _normalize_digits(p.phone)
-        if p_digits == digits or (len(p_digits) >= 10 and p_digits[-10:] == tail):
-            return p, "patient"
-    for cg in db.scalars(select(Caregiver).order_by(Caregiver.id.desc())).all():
-        c_digits = _normalize_digits(cg.phone)
-        if c_digits == digits or (len(c_digits) >= 10 and c_digits[-10:] == tail):
-            p = db.get(Patient, cg.patient_id)
-            if p:
-                return p, "caregiver"
+
+    patients = list(
+        db.scalars(
+            select(Patient)
+            .where(Patient.status.notin_(["discharged", "cured", "completed"]))
+            .order_by(Patient.id.desc())
+        ).all()
+    )
+    caregivers = list(db.scalars(select(Caregiver).order_by(Caregiver.id.desc())).all())
+
+    for _, digits in valid:
+        tail = digits[-10:]
+        for p in patients:
+            p_digits = _normalize_digits(p.phone)
+            if p_digits == digits or (len(p_digits) >= 10 and p_digits[-10:] == tail):
+                return p, "patient"
+        for cg in caregivers:
+            c_digits = _normalize_digits(cg.phone)
+            if c_digits == digits or (len(c_digits) >= 10 and c_digits[-10:] == tail):
+                p = db.get(Patient, cg.patient_id)
+                if p and (p.status or "").lower() not in {"discharged", "cured", "completed"}:
+                    return p, "caregiver"
     return None, "patient"
 
 
@@ -104,19 +146,35 @@ def _resolve_voice_call(db, payload: dict[str, Any]) -> VoiceCall | None:
         if call:
             return call
 
-    room_name = payload.get("room_name")
+    room_name = (payload.get("room_name") or "").strip()
     if room_name:
         call = db.scalars(select(VoiceCall).where(VoiceCall.room_name == room_name)).first()
         if call:
             return call
 
-    phone = payload.get("phone_number") or payload.get("to_number") or payload.get("caller_number") or payload.get("from_number")
-    if phone:
-        return db.scalars(
-            select(VoiceCall)
-            .where(VoiceCall.to_number == phone, VoiceCall.status.in_(["in_progress", "queued", "scheduled"]))
-            .order_by(VoiceCall.id.desc())
-        ).first()
+    # Never hijack a future 'scheduled' outbound reminder when an inbound SIP call arrives
+    if _is_explicit_inbound_request(payload):
+        return None
+
+    for cand in _extract_caller_candidates(payload):
+        c_digits = _normalize_digits(cand)
+        if len(c_digits) < 7:
+            continue
+        tail = c_digits[-10:]
+        active_outbound = list(
+            db.scalars(
+                select(VoiceCall)
+                .where(VoiceCall.status.in_(["in_progress", "queued"]))
+                .order_by(VoiceCall.id.desc())
+                .limit(20)
+            ).all()
+        )
+        for vc in active_outbound:
+            if vc.room_name and room_name and vc.room_name != room_name:
+                continue
+            vc_digits = _normalize_digits(vc.to_number)
+            if vc.to_number == cand or vc_digits == c_digits or (len(vc_digits) >= 10 and vc_digits[-10:] == tail):
+                return vc
     return None
 
 
@@ -131,28 +189,32 @@ def runtime_config():
     is_inbound = False
 
     if not call:
-        caller_phone = (
-            payload.get("phone_number")
-            or payload.get("caller_number")
-            or payload.get("from_number")
-            or payload.get("to_number")
-        )
-        patient, rec_type = _find_patient_by_caller_phone(db, caller_phone)
+        candidates = _extract_caller_candidates(payload)
+        patient, rec_type = _find_patient_by_caller_phone(db, candidates)
         if not patient:
+            print(
+                f"HEYKOALA_CONFIG_REJECT: room={room_name} keys={sorted(payload.keys())}",
+                flush=True,
+            )
             return jsonify({"allow": False, "reason": "No matching active call session or registered patient"}), 200
 
         is_inbound = True
         now = utcnow()
+        sos_list, _ = get_patient_sos_context(db, patient.id)
         inbound_script = build_english_call_script(
             patient=patient,
             recipient_type=rec_type,
             call_purpose="inbound_check_in",
             is_inbound=True,
+            sos_symptoms=sos_list,
         )
+        raw_phone = next((c for c in candidates if _normalize_digits(c)), patient.phone)
+        if raw_phone.lower().startswith("sip:"):
+            raw_phone = raw_phone[4:].split("@", 1)[0]
         call = VoiceCall(
             patient_id=patient.id,
             recipient_type=rec_type,
-            to_number=(caller_phone or patient.phone).strip(),
+            to_number=(raw_phone or patient.phone).strip(),
             from_number=settings.heykoala_from_number,
             sip_trunk_id=settings.heykoala_sip_trunk_id,
             call_purpose="inbound_check_in",

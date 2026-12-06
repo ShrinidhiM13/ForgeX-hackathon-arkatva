@@ -14,6 +14,7 @@ from dischargeloop.models import (
     CarePlanTask,
     Escalation,
     Patient,
+    SystemSetting,
     User,
     VoiceCall,
 )
@@ -204,12 +205,27 @@ def load_admin_dashboard_data(db: Session, settings) -> dict[str, Any]:
             for u in db.scalars(select(User).order_by(User.role.asc(), User.full_name.asc())).all()
         ]
         slots = [s.to_dict() for s in db.scalars(select(AppointmentSlot).order_by(AppointmentSlot.slot_start.asc()).limit(15)).all()]
+        inbound_rows = {
+            r.setting_key: r.setting_value
+            for r in db.scalars(
+                select(SystemSetting).where(SystemSetting.setting_key.like("heykoala_inbound_%"))
+            ).all()
+        }
+        inbound_config = {
+            "phone_number": inbound_rows.get("heykoala_inbound_phone") or settings.heykoala_from_number,
+            "provider": inbound_rows.get("heykoala_inbound_provider") or "plivo",
+            "webhook_url": inbound_rows.get("heykoala_inbound_webhook_url") or settings.heykoala_webhook_url,
+            "sip_trunk_id": inbound_rows.get("heykoala_inbound_sip_trunk_id") or "",
+            "dispatch_rule_id": inbound_rows.get("heykoala_inbound_dispatch_rule_id") or "",
+            "noise_cancellation": inbound_rows.get("heykoala_inbound_noise_cancellation", "true") == "true",
+        }
         return {
             "metrics": metrics,
             "staff": staff,
             "slots": slots,
             "max_retries": max_retries,
             "retry_interval": retry_interval,
+            "inbound_config": inbound_config,
         }
 
     return get_or_set_cache("cache:dash:admin", 180, _fetch)
