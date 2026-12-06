@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from flask import current_app, has_app_context
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,6 +27,7 @@ from dischargeloop.models import (
     utcnow,
 )
 from dischargeloop.services.appointment_service import find_available_slots, reschedule_appointment
+from dischargeloop.services.cloudinary_service import CloudinaryAudioStorage, is_cloudinary_recording_url
 from dischargeloop.services.escalation_service import create_escalation
 from dischargeloop.services.heykoala_service import (
     HeyKoalaClient,
@@ -398,6 +400,49 @@ def process_call_queue(
     return processed
 
 
+def _resolve_cloudinary_storage(
+    settings: Settings,
+    cloudinary_storage: CloudinaryAudioStorage | None = None,
+) -> CloudinaryAudioStorage:
+    if cloudinary_storage is not None:
+        return cloudinary_storage
+    if has_app_context() and "cloudinary_storage" in current_app.extensions:
+        return current_app.extensions["cloudinary_storage"]
+    return CloudinaryAudioStorage(settings=settings)
+
+
+def archive_call_recording_safely(
+    source_url: str | None,
+    *,
+    voice_call: VoiceCall,
+    settings: Settings,
+    cloudinary_storage: CloudinaryAudioStorage | None = None,
+) -> str | None:
+    """Upload a remote call recording privately to Cloudinary, failing soft on transient errors."""
+    if not source_url:
+        return None
+    storage = _resolve_cloudinary_storage(settings, cloudinary_storage)
+    if not storage.is_configured or is_cloudinary_recording_url(source_url):
+        return source_url
+    try:
+        archived = storage.archive_remote_audio(
+            source_url,
+            voice_call_id=voice_call.id,
+            room_name=voice_call.room_name,
+        )
+        return archived or source_url
+    except ValueError as exc:
+        logger.warning("Skipped invalid source audio for VoiceCall #%s: %s", voice_call.id, exc)
+        if voice_call.recording_url and is_cloudinary_recording_url(voice_call.recording_url):
+            return voice_call.recording_url
+        return None
+    except Exception as exc:
+        logger.warning("Cloudinary archival failed for VoiceCall #%s: %s", voice_call.id, exc)
+        if voice_call.recording_url and is_cloudinary_recording_url(voice_call.recording_url):
+            return voice_call.recording_url
+        return source_url
+
+
 def process_call_outcome(
     session: Session,
     *,
@@ -410,6 +455,7 @@ def process_call_outcome(
     new_slot_id: int | None = None,
     llm_router: LLMRouter | None = None,
     pii_redactor: PIIRedactor | None = None,
+    cloudinary_storage: CloudinaryAudioStorage | None = None,
     raw_payload: dict[str, Any] | None = None,
 ) -> VoiceCall:
     """Classify voice call outcome, update appointments/tasks, and trigger retries or escalations."""
@@ -441,7 +487,14 @@ def process_call_outcome(
     if formatted_transcript:
         voice_call.transcript = formatted_transcript
     if recording_url:
-        voice_call.recording_url = recording_url
+        archived_url = archive_call_recording_safely(
+            recording_url,
+            voice_call=voice_call,
+            settings=settings,
+            cloudinary_storage=cloudinary_storage,
+        )
+        if archived_url:
+            voice_call.recording_url = archived_url
     voice_call.outcome = outcome
     voice_call.outcome_summary = concern_summary or f"Detected outcome: {outcome}"
 
@@ -681,6 +734,7 @@ def sync_call_recording_and_transcript(
     heykoala_client: HeyKoalaClient,
     llm_router: LLMRouter | None = None,
     pii_redactor: PIIRedactor | None = None,
+    cloudinary_storage: CloudinaryAudioStorage | None = None,
 ) -> VoiceCall:
     """Fetch fresh recording & User/Agent transcript from HeyKoala GET /recordings."""
     if not voice_call.room_name:
@@ -697,8 +751,14 @@ def sync_call_recording_and_transcript(
         if resp.ok:
             raw_tx = resp.text.strip()[:20000]
 
-    if rec_url:
-        voice_call.recording_url = rec_url
+    archived_url = archive_call_recording_safely(
+        rec_url,
+        voice_call=voice_call,
+        settings=settings,
+        cloudinary_storage=cloudinary_storage,
+    )
+    if archived_url:
+        voice_call.recording_url = archived_url
     if raw_tx:
         formatted = format_call_transcript(raw_tx)
         if voice_call.status != "completed" or not voice_call.transcript:
@@ -707,9 +767,10 @@ def sync_call_recording_and_transcript(
                 voice_call=voice_call,
                 settings=settings,
                 transcript=formatted,
-                recording_url=rec_url,
+                recording_url=archived_url,
                 llm_router=llm_router,
                 pii_redactor=pii_redactor,
+                cloudinary_storage=cloudinary_storage,
             )
         voice_call.transcript = formatted
     return voice_call

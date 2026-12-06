@@ -44,9 +44,15 @@ class Settings:
     heykoala_sip_trunk_id: str
     heykoala_webhook_url: str
 
-    enable_scheduler: bool
-    max_call_retries: int
-    retry_interval_minutes: int
+    cloudinary_cloud_name: str = ""
+    cloudinary_api_key: str = ""
+    cloudinary_api_secret: str = ""
+    cloudinary_folder: str = "dischargeloop/call-recordings"
+    cloudinary_delivery_type: str = "authenticated"
+
+    enable_scheduler: bool = True
+    max_call_retries: int = 3
+    retry_interval_minutes: int = 30
 
 
 def _build_database_url() -> str:
@@ -114,6 +120,11 @@ def load_settings() -> Settings:
         heykoala_from_number=os.getenv("HEYKOALA_FROM_NUMBER", ""),
         heykoala_sip_trunk_id=os.getenv("HEYKOALA_SIP_TRUNK_ID", ""),
         heykoala_webhook_url=webhook_url,
+        cloudinary_cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME", "").strip(),
+        cloudinary_api_key=os.getenv("CLOUDINARY_API_KEY", "").strip(),
+        cloudinary_api_secret=os.getenv("CLOUDINARY_API_SECRET", "").strip(),
+        cloudinary_folder=os.getenv("CLOUDINARY_FOLDER", "dischargeloop/call-recordings").strip().strip("/") or "dischargeloop/call-recordings",
+        cloudinary_delivery_type=os.getenv("CLOUDINARY_DELIVERY_TYPE", "authenticated").strip() or "authenticated",
         enable_scheduler=enable_scheduler,
         max_call_retries=int(os.getenv("MAX_CALL_RETRIES", "3")),
         retry_interval_minutes=int(os.getenv("RETRY_INTERVAL_MINUTES", "30")),
