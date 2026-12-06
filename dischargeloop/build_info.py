@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from dischargeloop.timezone import format_ist
+from dischargeloop.timezone import format_ist, now_ist
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BUILD_INFO_PATH = Path(__file__).resolve().parent / "build_info.json"
@@ -136,6 +136,10 @@ def write_build_info(
         info = _read_env_fallback()
         if info is None:
             return None
+        if not info.get("committed_at_ist"):
+            built_ist = now_ist()
+            info["committed_at_iso"] = built_ist.isoformat(timespec="seconds")
+            info["committed_at_ist"] = format_ist(built_ist)
 
     payload = {
         "commit_id": info["commit_id"],
